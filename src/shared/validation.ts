@@ -1,0 +1,89 @@
+import {
+  LAUNCHERS,
+  LIMITS,
+  PORT_RUNTIMES,
+  PRESETS,
+  RESOLUTIONS,
+  UPSCALERS,
+} from "./constants";
+import { CPU_SET, GPU_SET } from "./hardware";
+import type { BenchmarkInput } from "./types";
+
+export type ValidationResult<T> = { ok: true; value: T } | { ok: false; errors: string[] };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const VERSION_RE = /^[a-z0-9][a-z0-9.+_-]*$/;
+
+export function isUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_RE.test(value);
+}
+
+export function normalizeRuntimeVersion(value: string): string {
+  return value.trim().toLowerCase().replace(/^v(?=\d)/, "");
+}
+
+function oneOf<T extends string>(list: readonly T[], v: unknown): v is T {
+  return typeof v === "string" && (list as readonly string[]).includes(v);
+}
+
+/** Round to 1 decimal place so stored values stay tidy. */
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+export function validateBenchmarkInput(raw: unknown): ValidationResult<BenchmarkInput> {
+  const errors: string[] = [];
+  if (typeof raw !== "object" || raw === null) return { ok: false, errors: ["Body must be a JSON object."] };
+  const r = raw as Record<string, unknown>;
+
+  if (!oneOf(PORT_RUNTIMES, r.port_runtime)) errors.push("port_runtime is invalid.");
+  if (!oneOf(LAUNCHERS, r.launcher)) errors.push("launcher is invalid.");
+  if (!oneOf(RESOLUTIONS, r.resolution)) errors.push("resolution is invalid.");
+  if (!oneOf(UPSCALERS, r.upscaling)) errors.push("upscaling is invalid.");
+  if (!oneOf(PRESETS, r.preset)) errors.push("preset is invalid.");
+  if (typeof r.frame_gen !== "boolean") errors.push("frame_gen must be a boolean.");
+  if (typeof r.gpu_model !== "string" || !GPU_SET.has(r.gpu_model)) errors.push("gpu_model must be from the GPU list.");
+  if (typeof r.cpu_model !== "string" || !CPU_SET.has(r.cpu_model)) errors.push("cpu_model must be from the CPU list.");
+
+  let version = "";
+  if (typeof r.runtime_version !== "string") {
+    errors.push("runtime_version is required.");
+  } else {
+    version = normalizeRuntimeVersion(r.runtime_version);
+    if (!version || version.length > LIMITS.runtimeVersionMaxLength || !VERSION_RE.test(version)) {
+      errors.push("runtime_version must look like 0.7.2 (letters, digits, . - + _ only).");
+    }
+  }
+
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : NaN);
+  const ram = num(r.ram_gb);
+  if (!Number.isInteger(ram) || ram < LIMITS.ramMin || ram > LIMITS.ramMax) {
+    errors.push(`ram_gb must be a whole number between ${LIMITS.ramMin} and ${LIMITS.ramMax}.`);
+  }
+  const avg = num(r.avg_fps);
+  const low = num(r.one_percent_low);
+  if (!(avg >= LIMITS.fpsMin && avg <= LIMITS.fpsMax)) errors.push(`avg_fps must be between ${LIMITS.fpsMin} and ${LIMITS.fpsMax}.`);
+  if (!(low >= LIMITS.fpsMin && low <= LIMITS.fpsMax)) {
+    errors.push(`one_percent_low must be between ${LIMITS.fpsMin} and ${LIMITS.fpsMax}.`);
+  } else if (low > avg) {
+    errors.push("one_percent_low cannot be higher than avg_fps.");
+  }
+
+  if (errors.length) return { ok: false, errors };
+
+  return {
+    ok: true,
+    value: {
+      port_runtime: r.port_runtime as BenchmarkInput["port_runtime"],
+      runtime_version: version,
+      launcher: r.launcher as BenchmarkInput["launcher"],
+      gpu_model: r.gpu_model as string,
+      cpu_model: r.cpu_model as string,
+      ram_gb: ram,
+      resolution: r.resolution as BenchmarkInput["resolution"],
+      upscaling: r.upscaling as BenchmarkInput["upscaling"],
+      frame_gen: r.frame_gen as boolean,
+      preset: r.preset as BenchmarkInput["preset"],
+      avg_fps: round1(avg),
+      one_percent_low: round1(low),
+    },
+  };
+}

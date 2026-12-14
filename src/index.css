@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  code {
+    @apply rounded bg-zinc-800 px-1 py-0.5 font-mono text-[0.85em] text-zinc-200;
+  }
+}
+
+@layer components {
+  .input {
+    @apply w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500
+      focus:border-pink-500 focus:ring-2 focus:ring-pink-500/30 focus:outline-none;
+  }
+  .btn-primary {
+    @apply rounded-lg bg-gradient-to-r from-pink-500 to-orange-400 px-4 py-2 text-sm font-semibold text-white shadow
+      transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100;
+  }
+  .btn-secondary {
+    @apply rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-semibold text-zinc-200 transition
+      hover:bg-zinc-800 disabled:opacity-50;
+  }
+  .btn-danger {
+    @apply rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-500
+      disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .link {
+    @apply text-pink-400 underline-offset-2 hover:underline;
+  }
+}

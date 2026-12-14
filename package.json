@@ -1,0 +1,40 @@
+{
+  "name": "gta6benchmark",
+  "private": true,
+  "version": "0.1.0",
+  "type": "commonjs",
+  "scripts": {
+    "postinstall": "npm --prefix functions install",
+    "build:functions": "npm --prefix functions run build",
+    "emulators": "firebase emulators:start --only functions",
+    "dev": "npm run build:functions && concurrently -k -n fn,tsc,web -c magenta,blue,green \"npm:emulators\" \"npm --prefix functions run build:watch\" \"vite\"",
+    "devmode": "npm run build:functions && concurrently -k -n fn,tsc,web -c magenta,blue,green \"npm:emulators\" \"npm --prefix functions run build:watch\" \"vite --mode devmode\"",
+    "build": "tsc -p tsconfig.app.json --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit && npm --prefix functions run typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "seed": "npm --prefix functions run seed --",
+    "purge:dev": "npm --prefix functions run purge -- dev",
+    "purge:fixtures": "npm --prefix functions run purge -- fixture",
+    "deploy": "firebase deploy"
+  },
+  "dependencies": {
+    "firebase": "^13.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "firebase-tools": "^15.39.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3",
+    "vitest": "^5.1.2"
+  }
+}
