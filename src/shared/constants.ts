@@ -13,6 +13,41 @@ export const PORT_RUNTIMES = [
 ] as const;
 export type PortRuntime = (typeof PORT_RUNTIMES)[number];
 
+/**
+ * Release versions we know exist for each layer, newest first. Layers listed here get a
+ * version dropdown (plus an "Other" escape hatch); every other layer gets a free-text input.
+ * Values must already be in normalizeRuntimeVersion() form (lowercase, no leading "v").
+ * Source: versions stated in r/FitGirlRepack posts, Nov 30 – Dec 14 2026 (fixtures/reddit.json).
+ */
+export const KNOWN_RUNTIME_VERSIONS: Partial<Record<PortRuntime, readonly string[]>> = {
+  VODKA: ["0.7.3", "0.7.2", "0.7.1", "0.7.0", "0.6.3", "0.6.0", "0.5.5", "0.5.3", "0.5.2"],
+  "VODKA-RDNA": ["1.4.1-pre.1"],
+  LarpCity: [
+    "1.3.1",
+    "1.3.1-rc.4",
+    "1.3.1-rc.3",
+    "1.3.1-rc.2",
+    "1.3.0",
+    "1.2.6",
+    "1.2.6-rc.1",
+    "1.2.5",
+    "1.2.4",
+    "1.2.3",
+    "1.2.2",
+    "1.2.1",
+    "1.1.20",
+    "1.1.11",
+    "1.1.6",
+    "1.1.4",
+  ],
+  Foxhound: ["0.8.2"],
+  VIctory: ["2026.11.30.03"],
+};
+
+export function knownVersionsFor(runtime: PortRuntime | ""): readonly string[] {
+  return (runtime && KNOWN_RUNTIME_VERSIONS[runtime]) || [];
+}
+
 export const LAUNCHERS = [
   "VODKA Launcher",
   "RecompLauncher",
@@ -31,6 +66,13 @@ export type Upscaling = (typeof UPSCALERS)[number];
 
 export const PRESETS = ["Series S", "Series X", "Custom"] as const;
 export type Preset = (typeof PRESETS)[number];
+
+/**
+ * Frame generation output multiplier: displayed frames per rendered frame.
+ * DLSS 3 / FSR 3 / XeSS FG = 2x; DLSS 4 Multi Frame Generation = 3x or 4x.
+ */
+export const FRAME_GEN_MULTIPLIERS = [2, 3, 4] as const;
+export type FrameGenMultiplier = (typeof FRAME_GEN_MULTIPLIERS)[number];
 
 export const LIMITS = {
   ramMin: 4,

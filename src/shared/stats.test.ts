@@ -77,12 +77,32 @@ describe("summaryStats", () => {
       avg_fps_sum: 180.6,
       low_fps_sum: 120,
       fps_buckets: { "50": 1, "60": 1, "71": 1 },
+      base_fps_sum: 150,
+      base_low_sum: 90,
+      base_fps_buckets: { "40": 1, "50": 1, "60": 1 },
     });
     expect(s.samples).toBe(3);
     expect(s.meanFps).toBeCloseTo(60.2);
     expect(s.medianFps).toBe(60);
     expect(s.meanLow).toBe(40);
     expect(bucketTotal({ "50": 1, "60": 1, "71": 1 })).toBe(3);
+  });
+
+  it("rendered metric reads the frame-gen-removed aggregates", () => {
+    const doc = {
+      port_runtime: "VODKA" as const,
+      gpu_model: "NVIDIA GeForce RTX 5090",
+      resolution: "4K" as const,
+      sample_count: 2,
+      avg_fps_sum: 300,
+      low_fps_sum: 160,
+      fps_buckets: { "60": 1, "240": 1 },
+      base_fps_sum: 120,
+      base_low_sum: 70,
+      base_fps_buckets: { "60": 2 },
+    };
+    expect(summaryStats(doc, "displayed")).toMatchObject({ meanFps: 150, medianFps: 150, meanLow: 80 });
+    expect(summaryStats(doc, "rendered")).toMatchObject({ meanFps: 60, medianFps: 60, meanLow: 35 });
   });
 
   it("returns nulls for an empty summary", () => {
@@ -94,6 +114,9 @@ describe("summaryStats", () => {
       avg_fps_sum: 0,
       low_fps_sum: 0,
       fps_buckets: {},
+      base_fps_sum: 0,
+      base_low_sum: 0,
+      base_fps_buckets: {},
     });
     expect(s.meanFps).toBeNull();
     expect(s.medianFps).toBeNull();

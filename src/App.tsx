@@ -16,17 +16,17 @@ export function App() {
     pathname === "/submit" ? <Submit /> : pathname === "/privacy" ? <Privacy /> : pathname === "/" ? <Leaderboard /> : <NotFound />;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-zinc-950 text-zinc-200">
+    <div className="flex min-h-dvh flex-col text-night-200">
       {DEV_MODE && (
-        <div className="bg-amber-400 px-4 py-1.5 text-center text-xs font-semibold text-zinc-950">
+        <div className="dev-warning px-4 py-1.5 text-center text-xs font-semibold text-night-950">
           DEV MODE: duplicate posts allowed, no rate limit. Rows are tagged <code>source: "dev"</code>; remove them with{" "}
           <code>npm run purge:dev</code>.
         </div>
       )}
-      <header className="border-b border-zinc-800/80 bg-zinc-950/80 backdrop-blur">
+      <header className="border-b border-night-800/80 bg-night-950/60 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
           <Link to="/" className="text-lg font-extrabold tracking-tight">
-            <span className="bg-gradient-to-r from-pink-500 to-orange-400 bg-clip-text text-transparent">gta6</span>
+            <span className="bg-sunset-linear bg-clip-text text-transparent">gta6</span>
             <span className="text-white">benchmark</span>
           </Link>
           <nav className="flex gap-1 text-sm">
@@ -36,7 +36,7 @@ export function App() {
                 to={n.to}
                 aria-current={pathname === n.to ? "page" : undefined}
                 className={`rounded-md px-3 py-1.5 font-medium transition ${
-                  pathname === n.to ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-white"
+                  pathname === n.to ? "bg-night-800 text-white" : "text-night-400 hover:text-white"
                 }`}
               >
                 {n.label}
@@ -48,17 +48,17 @@ export function App() {
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">{page}</main>
 
-      <footer className="border-t border-zinc-800/80 text-xs text-zinc-500">
+      <footer className="border-t border-night-800/80 text-xs text-night-500">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 sm:flex-row sm:justify-between">
           <p>
             Community-submitted hardware telemetry only. No game files are hosted or linked here. Not affiliated with
             Rockstar Games or Take-Two Interactive.
           </p>
           <p className="flex gap-4">
-            <Link to="/privacy" className="hover:text-zinc-300">
+            <Link to="/privacy" className="hover:text-night-300">
               Privacy
             </Link>
-            <Link to="/privacy#delete" className="hover:text-zinc-300">
+            <Link to="/privacy#delete" className="hover:text-night-300">
               Delete my data
             </Link>
           </p>
@@ -71,7 +71,7 @@ export function App() {
 function NotFound() {
   return (
     <div className="py-20 text-center">
-      <p className="text-zinc-400">Page not found.</p>
+      <p className="text-night-400">Page not found.</p>
       <Link to="/" className="link mt-2 inline-block">
         Back to the leaderboard
       </Link>

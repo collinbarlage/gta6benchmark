@@ -1,4 +1,5 @@
 import {
+  FRAME_GEN_MULTIPLIERS,
   LAUNCHERS,
   LIMITS,
   PORT_RUNTIMES,
@@ -40,6 +41,10 @@ export function validateBenchmarkInput(raw: unknown): ValidationResult<Benchmark
   if (!oneOf(UPSCALERS, r.upscaling)) errors.push("upscaling is invalid.");
   if (!oneOf(PRESETS, r.preset)) errors.push("preset is invalid.");
   if (typeof r.frame_gen !== "boolean") errors.push("frame_gen must be a boolean.");
+  const multiplier = r.frame_gen_multiplier ?? null;
+  if (r.frame_gen === true && !(FRAME_GEN_MULTIPLIERS as readonly unknown[]).includes(multiplier)) {
+    errors.push(`frame_gen_multiplier must be one of ${FRAME_GEN_MULTIPLIERS.join(", ")} when frame generation is on.`);
+  }
   if (typeof r.gpu_model !== "string" || !GPU_SET.has(r.gpu_model)) errors.push("gpu_model must be from the GPU list.");
   if (typeof r.cpu_model !== "string" || !CPU_SET.has(r.cpu_model)) errors.push("cpu_model must be from the CPU list.");
 
@@ -81,6 +86,8 @@ export function validateBenchmarkInput(raw: unknown): ValidationResult<Benchmark
       resolution: r.resolution as BenchmarkInput["resolution"],
       upscaling: r.upscaling as BenchmarkInput["upscaling"],
       frame_gen: r.frame_gen as boolean,
+      // Ignore any multiplier sent with frame_gen off.
+      frame_gen_multiplier: r.frame_gen === true ? (multiplier as BenchmarkInput["frame_gen_multiplier"]) : null,
       preset: r.preset as BenchmarkInput["preset"],
       avg_fps: round1(avg),
       one_percent_low: round1(low),

@@ -66,9 +66,9 @@ export function Combobox({ label, options, value, onChange, placeholder, require
 
   return (
     <div className="relative">
-      <label htmlFor={id} className="mb-1 block text-sm font-medium text-zinc-300">
+      <label htmlFor={id} className="mb-1 block text-sm font-medium text-night-300">
         {label}
-        {required && <span className="text-pink-400"> *</span>}
+        {required && <span className="text-glow-400"> *</span>}
       </label>
       <div className="relative">
         <input
@@ -102,7 +102,7 @@ export function Combobox({ label, options, value, onChange, placeholder, require
           <button
             type="button"
             aria-label={`Clear ${label}`}
-            className="absolute inset-y-0 right-0 px-3 text-zinc-500 hover:text-zinc-200"
+            className="absolute inset-y-0 right-0 px-3 text-night-500 hover:text-night-200"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => pick("")}
           >
@@ -115,9 +115,9 @@ export function Combobox({ label, options, value, onChange, placeholder, require
           id={`${id}-list`}
           ref={listRef}
           role="listbox"
-          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-zinc-700 bg-zinc-900 py-1 shadow-xl"
+          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-night-700 bg-night-900 py-1 shadow-xl"
         >
-          {filtered.length === 0 && <li className="px-3 py-2 text-sm text-zinc-500">No matches</li>}
+          {filtered.length === 0 && <li className="px-3 py-2 text-sm text-night-500">No matches</li>}
           {filtered.map((o, i) => (
             <li
               key={o}
@@ -125,7 +125,7 @@ export function Combobox({ label, options, value, onChange, placeholder, require
               data-index={i}
               role="option"
               aria-selected={o === value}
-              className={`cursor-pointer px-3 py-1.5 text-sm ${i === active ? "bg-pink-500/20 text-white" : "text-zinc-300"} ${o === value ? "font-semibold" : ""}`}
+              className={`cursor-pointer px-3 py-1.5 text-sm ${i === active ? "bg-glow-500/20 text-white" : "text-night-300"} ${o === value ? "font-semibold" : ""}`}
               onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={() => setActive(i)}
               onClick={() => pick(o)}

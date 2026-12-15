@@ -1,4 +1,4 @@
-import type { Launcher, PortRuntime, Preset, Resolution, Upscaling } from "./constants";
+import type { FrameGenMultiplier, Launcher, PortRuntime, Preset, Resolution, Upscaling } from "./constants";
 
 /** Benchmark fields supplied by the user (validated + normalized). */
 export interface BenchmarkInput {
@@ -11,7 +11,10 @@ export interface BenchmarkInput {
   resolution: Resolution;
   upscaling: Upscaling;
   frame_gen: boolean;
+  /** Required when frame_gen is true (2, 3 or 4); null when frame_gen is false. */
+  frame_gen_multiplier: FrameGenMultiplier | null;
   preset: Preset;
+  /** As displayed (includes generated frames when frame_gen is on). */
   avg_fps: number;
   one_percent_low: number;
 }
@@ -21,6 +24,9 @@ export type BenchmarkSource = "user" | "dev" | "fixture";
 
 /** benchmarks/{device_hash}_{port_runtime}_{sanitized_runtime_version}_{resolution} */
 export interface BenchmarkDoc extends BenchmarkInput {
+  /** Rendered FPS with generated frames removed: avg_fps / frame_gen_multiplier (= avg_fps without FG). */
+  base_fps: number;
+  base_one_percent_low: number;
   device_hash: string;
   ip_hash: string | null;
   /** When ip_hash should be nulled; null once scrubbed. Lets the scrub job use a single-field range query. */
@@ -39,6 +45,11 @@ export interface SummaryDoc {
   low_fps_sum: number;
   /** Math.round(avg_fps) -> count */
   fps_buckets: Record<string, number>;
+  /** Same aggregates over rendered FPS (frame generation removed). */
+  base_fps_sum: number;
+  base_low_sum: number;
+  /** Math.round(base_fps) -> count */
+  base_fps_buckets: Record<string, number>;
 }
 
 /** rate_limits/{ip_hash} */

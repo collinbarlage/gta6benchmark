@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { KNOWN_RUNTIME_VERSIONS, LIMITS, PORT_RUNTIMES, knownVersionsFor } from "./constants";
 import { isUuid, normalizeRuntimeVersion, validateBenchmarkInput } from "./validation";
 
 const valid = {
@@ -15,6 +16,24 @@ const valid = {
   avg_fps: 72.44,
   one_percent_low: 51,
 };
+
+describe("frame_gen_multiplier", () => {
+  it("is required when frame gen is on", () => {
+    expect(validateBenchmarkInput({ ...valid, frame_gen: true }).ok).toBe(false);
+    expect(validateBenchmarkInput({ ...valid, frame_gen: true, frame_gen_multiplier: null }).ok).toBe(false);
+  });
+  it.each([2, 3, 4])("accepts %ix", (m) => {
+    const r = validateBenchmarkInput({ ...valid, frame_gen: true, frame_gen_multiplier: m });
+    expect(r.ok && r.value.frame_gen_multiplier).toBe(m);
+  });
+  it.each([1, 5, 2.5, "2", 0])("rejects %j", (m) => {
+    expect(validateBenchmarkInput({ ...valid, frame_gen: true, frame_gen_multiplier: m }).ok).toBe(false);
+  });
+  it("is normalized to null when frame gen is off", () => {
+    const r = validateBenchmarkInput({ ...valid, frame_gen: false, frame_gen_multiplier: 4 });
+    expect(r.ok && r.value.frame_gen_multiplier).toBeNull();
+  });
+});
 
 describe("validateBenchmarkInput", () => {
   it("accepts and normalizes a valid payload", () => {
@@ -62,5 +81,25 @@ describe("helpers", () => {
   it("validates UUIDs", () => {
     expect(isUuid("3f2b8c1e-9d4a-4b7e-8c2f-1a2b3c4d5e6f")).toBe(true);
     expect(isUuid("not-a-uuid")).toBe(false);
+  });
+});
+
+describe("KNOWN_RUNTIME_VERSIONS", () => {
+  it("lists only real layers, with versions already in normalized form and no duplicates", () => {
+    for (const [runtime, versions] of Object.entries(KNOWN_RUNTIME_VERSIONS)) {
+      expect(PORT_RUNTIMES).toContain(runtime);
+      expect(new Set(versions).size).toBe(versions!.length);
+      for (const v of versions!) {
+        expect(normalizeRuntimeVersion(v)).toBe(v);
+        expect(v.length).toBeLessThanOrEqual(LIMITS.runtimeVersionMaxLength);
+        expect(v).toMatch(/^[a-z0-9][a-z0-9.+_-]*$/);
+      }
+    }
+  });
+
+  it("falls back to no known versions for unlisted layers", () => {
+    expect(knownVersionsFor("")).toEqual([]);
+    expect(knownVersionsFor("OceanDrive")).toEqual([]);
+    expect(knownVersionsFor("VODKA")).toContain("0.7.3");
   });
 });

@@ -4,7 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  const projectId = env.VITE_FIREBASE_PROJECT_ID || "gta6benchmark";
+  const projectId = env.VITE_FIREBASE_PROJECT_ID || "gta6-benchmark";
 
   return {
     plugins: [react(), tailwindcss()],

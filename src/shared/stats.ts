@@ -50,14 +50,21 @@ export interface SummaryStats {
   p90: number | null;
 }
 
-export function summaryStats(s: SummaryDoc): SummaryStats {
+/** "displayed" = FPS as shown on screen (incl. generated frames); "rendered" = frame generation removed. */
+export type FpsMetric = "displayed" | "rendered";
+
+export function summaryStats(s: SummaryDoc, metric: FpsMetric = "displayed"): SummaryStats {
   const n = s.sample_count;
+  const rendered = metric === "rendered";
+  const fpsSum = rendered ? (s.base_fps_sum ?? 0) : s.avg_fps_sum;
+  const lowSum = rendered ? (s.base_low_sum ?? 0) : s.low_fps_sum;
+  const buckets = (rendered ? s.base_fps_buckets : s.fps_buckets) ?? {};
   return {
     samples: n,
-    meanFps: n > 0 ? s.avg_fps_sum / n : null,
-    medianFps: medianFromBuckets(s.fps_buckets),
-    meanLow: n > 0 ? s.low_fps_sum / n : null,
-    p10: percentileFromBuckets(s.fps_buckets, 10),
-    p90: percentileFromBuckets(s.fps_buckets, 90),
+    meanFps: n > 0 ? fpsSum / n : null,
+    medianFps: medianFromBuckets(buckets),
+    meanLow: n > 0 ? lowSum / n : null,
+    p10: percentileFromBuckets(buckets, 10),
+    p90: percentileFromBuckets(buckets, 90),
   };
 }

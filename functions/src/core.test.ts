@@ -41,21 +41,27 @@ class MemoryDb {
 
   /** Recompute every summary from raw rows — the invariant the transactions must maintain. */
   expectedSummaries() {
-    const m = new Map<string, Pick<SummaryDoc, "sample_count" | "fps_buckets">>();
+    const m = new Map<string, Pick<SummaryDoc, "sample_count" | "fps_buckets" | "base_fps_buckets">>();
     for (const b of this.benchmarks.values()) {
       const id = `${b.port_runtime}|${b.gpu_model}|${b.resolution}`;
-      const s = m.get(id) ?? { sample_count: 0, fps_buckets: {} };
+      const s = m.get(id) ?? { sample_count: 0, fps_buckets: {}, base_fps_buckets: {} };
       s.sample_count++;
       const k = String(Math.round(b.avg_fps));
       s.fps_buckets[k] = (s.fps_buckets[k] ?? 0) + 1;
+      const bk = String(Math.round(b.base_fps));
+      s.base_fps_buckets[bk] = (s.base_fps_buckets[bk] ?? 0) + 1;
       m.set(id, s);
     }
     return m;
   }
   actualSummaries() {
-    const m = new Map<string, Pick<SummaryDoc, "sample_count" | "fps_buckets">>();
+    const m = new Map<string, Pick<SummaryDoc, "sample_count" | "fps_buckets" | "base_fps_buckets">>();
     for (const s of this.summaries.values()) {
-      m.set(`${s.port_runtime}|${s.gpu_model}|${s.resolution}`, { sample_count: s.sample_count, fps_buckets: s.fps_buckets });
+      m.set(`${s.port_runtime}|${s.gpu_model}|${s.resolution}`, {
+        sample_count: s.sample_count,
+        fps_buckets: s.fps_buckets,
+        base_fps_buckets: s.base_fps_buckets,
+      });
     }
     return m;
   }
@@ -71,6 +77,7 @@ const base: BenchmarkInput = {
   resolution: "1440p",
   upscaling: "DLSS",
   frame_gen: false,
+  frame_gen_multiplier: null,
   preset: "Series X",
   avg_fps: 60,
   one_percent_low: 40,
@@ -111,6 +118,33 @@ describe("submitBenchmarkTx", () => {
     expect(first.summaryId).not.toBe(second.summaryId);
     expect(db.summaries.has(first.summaryId)).toBe(false); // emptied -> deleted
     expect(db.summaries.get(second.summaryId)!.sample_count).toBe(1);
+  });
+
+  it("stores rendered (frame-gen removed) FPS on the benchmark and summary", async () => {
+    const db = new MemoryDb();
+    const r = await submit(db, { frame_gen: true, frame_gen_multiplier: 3, avg_fps: 165, one_percent_low: 90 });
+    expect(db.benchmarks.get(r.benchmarkId)).toMatchObject({ avg_fps: 165, base_fps: 55, base_one_percent_low: 30 });
+    expect(db.summaries.get(r.summaryId)).toMatchObject({
+      avg_fps_sum: 165,
+      base_fps_sum: 55,
+      base_low_sum: 30,
+      fps_buckets: { "165": 1 },
+      base_fps_buckets: { "55": 1 },
+    });
+  });
+
+  it("turning frame gen off on a re-submit replaces the rendered numbers too", async () => {
+    const db = new MemoryDb();
+    await submit(db, { frame_gen: true, frame_gen_multiplier: 2, avg_fps: 140, one_percent_low: 80 });
+    const r = await submit(db, { frame_gen: false, frame_gen_multiplier: null, avg_fps: 75, one_percent_low: 50 });
+    expect(r.updated).toBe(true);
+    expect(db.summaries.get(r.summaryId)).toMatchObject({
+      sample_count: 1,
+      avg_fps_sum: 75,
+      base_fps_sum: 75,
+      base_low_sum: 50,
+      base_fps_buckets: { "75": 1 },
+    });
   });
 
   it("different runtime versions / resolutions are separate rows", async () => {
@@ -211,7 +245,13 @@ describe("summary invariant under random operations", () => {
       } else {
         await submit(
           db,
-          { gpu_model: gpus[rand(3)], resolution: res[rand(3)], runtime_version: `0.${rand(3)}`, avg_fps: 20 + rand(1500) / 10 },
+          {
+            gpu_model: gpus[rand(3)],
+            resolution: res[rand(3)],
+            runtime_version: `0.${rand(3)}`,
+            avg_fps: 20 + rand(1500) / 10,
+            ...(rand(2) ? { frame_gen: true, frame_gen_multiplier: ([2, 3, 4] as const)[rand(3)] } : {}),
+          },
           { deviceHash: device, ipHash: null },
         );
       }
@@ -222,6 +262,7 @@ describe("summary invariant under random operations", () => {
         (b) => b.port_runtime === s.port_runtime && b.gpu_model === s.gpu_model && b.resolution === s.resolution,
       );
       expect(s.avg_fps_sum).toBeCloseTo(rows.reduce((a, b) => a + b.avg_fps, 0), 6);
+      expect(s.base_fps_sum).toBeCloseTo(rows.reduce((a, b) => a + b.base_fps, 0), 6);
     }
   });
 });

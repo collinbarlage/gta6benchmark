@@ -27,6 +27,7 @@ export const GPU_MODELS: readonly string[] = [
   "NVIDIA GeForce RTX 4070 Laptop GPU",
   "NVIDIA GeForce RTX 4060 Laptop GPU",
   "NVIDIA GeForce RTX 4050 Laptop GPU",
+  "NVIDIA GeForce RTX 4090 D",
   // NVIDIA RTX 30
   "NVIDIA GeForce RTX 3090 Ti",
   "NVIDIA GeForce RTX 3090",
@@ -116,6 +117,7 @@ export const CPU_MODELS: readonly string[] = [
   "AMD Ryzen 7 9700X",
   "AMD Ryzen 5 9600X",
   "AMD Ryzen 5 9600",
+  "AMD Ryzen 7 9850X3D",
   // AMD Ryzen 7000
   "AMD Ryzen 9 7950X3D",
   "AMD Ryzen 9 7950X",
@@ -128,6 +130,7 @@ export const CPU_MODELS: readonly string[] = [
   "AMD Ryzen 5 7600X",
   "AMD Ryzen 5 7600",
   "AMD Ryzen 5 7500F",
+  "AMD Ryzen 7 8700F",
   // AMD Ryzen 5000
   "AMD Ryzen 9 5950X",
   "AMD Ryzen 9 5900X",
@@ -148,6 +151,7 @@ export const CPU_MODELS: readonly string[] = [
   "AMD Ryzen 7 3700X",
   "AMD Ryzen 5 3600X",
   "AMD Ryzen 5 3600",
+  "AMD Ryzen 7 3800XT",
   // AMD mobile / handheld
   "AMD Ryzen AI 9 HX 370",
   "AMD Ryzen AI Max+ 395",
@@ -163,6 +167,7 @@ export const CPU_MODELS: readonly string[] = [
   "Intel Core Ultra 7 265KF",
   "Intel Core Ultra 5 245K",
   "Intel Core Ultra 5 245KF",
+  "Intel Core Ultra 7 270K Plus",
   // Intel 14th gen
   "Intel Core i9-14900KS",
   "Intel Core i9-14900K",
@@ -187,7 +192,8 @@ export const CPU_MODELS: readonly string[] = [
   "Intel Core i5-12600K",
   "Intel Core i5-12400F",
   "Intel Core i3-12100F",
-  // Intel 11th / 10th gen
+  "Intel Core i5-12400",
+  // Intel 11th gen and older
   "Intel Core i9-11900K",
   "Intel Core i7-11700K",
   "Intel Core i5-11400F",
@@ -195,6 +201,8 @@ export const CPU_MODELS: readonly string[] = [
   "Intel Core i7-10700K",
   "Intel Core i5-10600K",
   "Intel Core i5-10400F",
+  "Intel Core i9-9900K",
+  "Intel Core i7-7700K",
   // Intel mobile
   "Intel Core Ultra 9 275HX",
   "Intel Core Ultra 7 258V",
@@ -203,6 +211,8 @@ export const CPU_MODELS: readonly string[] = [
   "Intel Core i7-14700HX",
   "Intel Core i9-13980HX",
   "Intel Core i7-13700H",
+  "Intel Core i9-13900HX",
+  "Intel Core i9-13900HK",
 ];
 
 export const GPU_SET: ReadonlySet<string> = new Set(GPU_MODELS);

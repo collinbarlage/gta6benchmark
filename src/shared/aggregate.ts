@@ -10,10 +10,24 @@ export interface SummaryKey {
 export interface Sample {
   avg_fps: number;
   one_percent_low: number;
+  frame_gen: boolean;
+  frame_gen_multiplier: number | null;
 }
 
 /** Avoid float drift from repeated add/subtract of decimals. */
 const round2 = (n: number) => Math.round(n * 100) / 100;
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * FPS actually rendered by the GPU, i.e. what the user gets without frame generation:
+ * displayed FPS divided by the frame-gen multiplier (2x/3x/4x). Without frame gen it equals
+ * the displayed value. Always derived from the input fields, so adding and removing a
+ * sample from a summary use exactly the same numbers.
+ */
+export function renderedFps(s: Sample): { fps: number; low: number } {
+  const m = s.frame_gen && s.frame_gen_multiplier && s.frame_gen_multiplier > 1 ? s.frame_gen_multiplier : 1;
+  return { fps: round1(s.avg_fps / m), low: round1(s.one_percent_low / m) };
+}
 
 export function fpsBucketKey(fps: number): string {
   return String(Math.round(fps));
@@ -28,17 +42,32 @@ export function emptySummary(key: SummaryKey): SummaryDoc {
     avg_fps_sum: 0,
     low_fps_sum: 0,
     fps_buckets: {},
+    base_fps_sum: 0,
+    base_low_sum: 0,
+    base_fps_buckets: {},
   };
 }
 
+function bump(buckets: Record<string, number> | undefined, fps: number, delta: 1 | -1): Record<string, number> {
+  const out = { ...buckets };
+  const key = fpsBucketKey(fps);
+  const next = (out[key] ?? 0) + delta;
+  if (next > 0) out[key] = next;
+  else delete out[key];
+  return out;
+}
+
 export function addSample(summary: SummaryDoc, sample: Sample): SummaryDoc {
-  const key = fpsBucketKey(sample.avg_fps);
+  const base = renderedFps(sample);
   return {
     ...summary,
     sample_count: summary.sample_count + 1,
     avg_fps_sum: round2(summary.avg_fps_sum + sample.avg_fps),
     low_fps_sum: round2(summary.low_fps_sum + sample.one_percent_low),
-    fps_buckets: { ...summary.fps_buckets, [key]: (summary.fps_buckets[key] ?? 0) + 1 },
+    fps_buckets: bump(summary.fps_buckets, sample.avg_fps, 1),
+    base_fps_sum: round2((summary.base_fps_sum ?? 0) + base.fps),
+    base_low_sum: round2((summary.base_low_sum ?? 0) + base.low),
+    base_fps_buckets: bump(summary.base_fps_buckets, base.fps, 1),
   };
 }
 
@@ -46,19 +75,16 @@ export function addSample(summary: SummaryDoc, sample: Sample): SummaryDoc {
 export function removeSample(summary: SummaryDoc, sample: Sample): SummaryDoc | null {
   const count = summary.sample_count - 1;
   if (count <= 0) return null;
-
-  const key = fpsBucketKey(sample.avg_fps);
-  const buckets = { ...summary.fps_buckets };
-  const left = (buckets[key] ?? 0) - 1;
-  if (left > 0) buckets[key] = left;
-  else delete buckets[key];
-
+  const base = renderedFps(sample);
   return {
     ...summary,
     sample_count: count,
     avg_fps_sum: Math.max(0, round2(summary.avg_fps_sum - sample.avg_fps)),
     low_fps_sum: Math.max(0, round2(summary.low_fps_sum - sample.one_percent_low)),
-    fps_buckets: buckets,
+    fps_buckets: bump(summary.fps_buckets, sample.avg_fps, -1),
+    base_fps_sum: Math.max(0, round2((summary.base_fps_sum ?? 0) - base.fps)),
+    base_low_sum: Math.max(0, round2((summary.base_low_sum ?? 0) - base.low)),
+    base_fps_buckets: bump(summary.base_fps_buckets, base.fps, -1),
   };
 }
 

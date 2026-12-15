@@ -1,6 +1,5 @@
 import { collection, getDocs, limit, query, where, type QueryConstraint } from "firebase/firestore/lite";
 import { COLLECTIONS, type PortRuntime, type Resolution } from "../shared/constants";
-import { summaryStats, type SummaryStats } from "../shared/stats";
 import type { SummaryDoc } from "../shared/types";
 import { db } from "./firebase";
 
@@ -12,7 +11,6 @@ export interface LeaderboardFilters {
 
 export interface LeaderboardRow extends SummaryDoc {
   id: string;
-  stats: SummaryStats;
 }
 
 const MAX_ROWS = 300;
@@ -43,10 +41,7 @@ export async function fetchSummaries(f: LeaderboardFilters): Promise<Leaderboard
 
   const snap = await getDocs(query(collection(db, COLLECTIONS.summaries), ...constraints));
   const rows = snap.docs
-    .map((d) => {
-      const data = d.data() as SummaryDoc;
-      return { ...data, id: d.id, stats: summaryStats(data) };
-    })
+    .map((d) => ({ ...(d.data() as SummaryDoc), id: d.id }))
     .filter((r) => r.sample_count > 0);
 
   cache.set(key, { at: Date.now(), rows });

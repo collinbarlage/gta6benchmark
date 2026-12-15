@@ -1,14 +1,62 @@
 import { describe, expect, it } from "vitest";
-import { addSample, emptySummary, fpsBucketKey, nextRateLimit, removeSample } from "./aggregate";
+import { addSample, emptySummary, fpsBucketKey, nextRateLimit, removeSample, renderedFps, type Sample } from "./aggregate";
 import { benchmarkDocId, sanitizeIdPart, summaryDocId } from "./ids";
 
 const key = { port_runtime: "VODKA" as const, gpu_model: "NVIDIA GeForce RTX 4070", resolution: "1440p" as const };
+const native = (avg_fps: number, one_percent_low: number): Sample => ({ avg_fps, one_percent_low, frame_gen: false, frame_gen_multiplier: null });
+const fg = (avg_fps: number, one_percent_low: number, m: number): Sample => ({ avg_fps, one_percent_low, frame_gen: true, frame_gen_multiplier: m });
+
+describe("renderedFps (frame generation removed)", () => {
+  it("divides displayed FPS by the multiplier", () => {
+    expect(renderedFps(fg(120, 80, 2))).toEqual({ fps: 60, low: 40 });
+    expect(renderedFps(fg(180, 90, 3))).toEqual({ fps: 60, low: 30 });
+    expect(renderedFps(fg(240, 100, 4))).toEqual({ fps: 60, low: 25 });
+  });
+  it("rounds to one decimal", () => {
+    expect(renderedFps(fg(100, 50, 3))).toEqual({ fps: 33.3, low: 16.7 });
+  });
+  it("is the displayed value when frame gen is off, even if a multiplier is present", () => {
+    expect(renderedFps(native(72.4, 51))).toEqual({ fps: 72.4, low: 51 });
+    expect(renderedFps({ ...native(72.4, 51), frame_gen_multiplier: 4 })).toEqual({ fps: 72.4, low: 51 });
+  });
+});
+
+describe("rendered aggregates", () => {
+  it("tracks displayed and rendered FPS side by side", () => {
+    let s = emptySummary(key);
+    s = addSample(s, native(60, 40));
+    s = addSample(s, fg(120, 80, 2)); // renders 60
+    s = addSample(s, fg(200, 100, 4)); // renders 50
+    expect(s.avg_fps_sum).toBe(380);
+    expect(s.fps_buckets).toEqual({ "60": 1, "120": 1, "200": 1 });
+    expect(s.base_fps_sum).toBe(170);
+    expect(s.base_low_sum).toBe(105);
+    expect(s.base_fps_buckets).toEqual({ "50": 1, "60": 2 });
+  });
+  it("removing a frame-gen sample reverses its rendered contribution", () => {
+    let s = addSample(emptySummary(key), native(60, 40));
+    s = addSample(s, fg(100, 50, 3));
+    const after = removeSample(s, fg(100, 50, 3))!;
+    expect(after.base_fps_sum).toBe(60);
+    expect(after.base_low_sum).toBe(40);
+    expect(after.base_fps_buckets).toEqual({ "60": 1 });
+  });
+  it("tolerates summaries written before rendered fields existed", () => {
+    const legacy = { ...addSample(emptySummary(key), native(60, 40)) } as Partial<ReturnType<typeof emptySummary>>;
+    delete legacy.base_fps_sum;
+    delete legacy.base_low_sum;
+    delete legacy.base_fps_buckets;
+    const s = addSample(legacy as ReturnType<typeof emptySummary>, fg(120, 80, 2));
+    expect(s.base_fps_sum).toBe(60);
+    expect(s.base_fps_buckets).toEqual({ "60": 1 });
+  });
+});
 
 describe("addSample / removeSample", () => {
   it("adds samples into sums and rounded buckets", () => {
     let s = emptySummary(key);
-    s = addSample(s, { avg_fps: 59.6, one_percent_low: 40 });
-    s = addSample(s, { avg_fps: 60.4, one_percent_low: 42.5 });
+    s = addSample(s, native(59.6, 40));
+    s = addSample(s, native(60.4, 42.5));
     expect(s.sample_count).toBe(2);
     expect(s.avg_fps_sum).toBe(120);
     expect(s.low_fps_sum).toBe(82.5);
@@ -17,9 +65,9 @@ describe("addSample / removeSample", () => {
 
   it("removes samples and drops empty buckets", () => {
     let s = emptySummary(key);
-    s = addSample(s, { avg_fps: 60, one_percent_low: 40 });
-    s = addSample(s, { avg_fps: 90, one_percent_low: 70 });
-    const after = removeSample(s, { avg_fps: 90, one_percent_low: 70 });
+    s = addSample(s, native(60, 40));
+    s = addSample(s, native(90, 70));
+    const after = removeSample(s, native(90, 70));
     expect(after).not.toBeNull();
     expect(after!.sample_count).toBe(1);
     expect(after!.fps_buckets).toEqual({ "60": 1 });
@@ -27,26 +75,28 @@ describe("addSample / removeSample", () => {
   });
 
   it("returns null when the last sample is removed", () => {
-    const s = addSample(emptySummary(key), { avg_fps: 60, one_percent_low: 40 });
-    expect(removeSample(s, { avg_fps: 60, one_percent_low: 40 })).toBeNull();
+    const s = addSample(emptySummary(key), native(60, 40));
+    expect(removeSample(s, native(60, 40))).toBeNull();
   });
 
   it("does not mutate its input", () => {
-    const s = addSample(emptySummary(key), { avg_fps: 60, one_percent_low: 40 });
+    const s = addSample(emptySummary(key), fg(120, 80, 2));
     const snapshot = structuredClone(s);
-    addSample(s, { avg_fps: 61, one_percent_low: 40 });
-    removeSample(s, { avg_fps: 60, one_percent_low: 40 });
+    addSample(s, native(61, 40));
+    removeSample(s, fg(120, 80, 2));
     expect(s).toEqual(snapshot);
   });
 
   it("does not drift after many add/remove cycles of decimals", () => {
-    let s = addSample(emptySummary(key), { avg_fps: 50, one_percent_low: 30 });
+    let s = addSample(emptySummary(key), native(50, 30));
     for (let i = 0; i < 1000; i++) {
-      s = addSample(s, { avg_fps: 33.3, one_percent_low: 11.1 });
-      s = removeSample(s, { avg_fps: 33.3, one_percent_low: 11.1 })!;
+      s = addSample(s, fg(100, 33.3, 3));
+      s = removeSample(s, fg(100, 33.3, 3))!;
     }
     expect(s.avg_fps_sum).toBe(50);
     expect(s.low_fps_sum).toBe(30);
+    expect(s.base_fps_sum).toBe(50);
+    expect(s.base_low_sum).toBe(30);
   });
 
   it("buckets by Math.round", () => {

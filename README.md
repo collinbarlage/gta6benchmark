@@ -33,7 +33,7 @@ firebase.json      Hosting (SPA + /api/* rewrites + security headers), Functions
    - checks and bumps the rate limit (5/hour per IP hash)
    - upserts the benchmark
    - removes the old score from its summary if this is a replacement (including the case where the GPU changed)
-   - adds the new score to `sample_count`, `avg_fps_sum`, `low_fps_sum` and `fps_buckets`
+   - adds the new score to `sample_count`, `avg_fps_sum`, `low_fps_sum` and `fps_buckets`, plus the rendered-FPS versions `base_fps_sum`, `base_low_sum` and `base_fps_buckets`
 
 A summary that drops to 0 samples is deleted.
 
@@ -42,6 +42,18 @@ A summary that drops to 0 samples is deleted.
 `scrubIpHashes` runs daily and sets `ip_hash` to null on rows 30 days after their last write. It uses an `ip_hash_expires_at` field so the scrub needs only a single-field range query, with no composite index.
 
 The leaderboard computes mean, median, p10 and p90 client-side from `fps_buckets` (the histogram of `Math.round(avg_fps)`).
+
+### Frame generation
+When `frame_gen` is on, the submitter also picks `frame_gen_multiplier`: **2** (DLSS 3, FSR 3 or XeSS frame gen) or **3** / **4** (DLSS 4 Multi Frame Generation). It must be null when frame gen is off. The server derives the *rendered* FPS, which is what the GPU actually produces without generated frames:
+
+```
+base_fps             = avg_fps / frame_gen_multiplier          (= avg_fps when frame gen is off)
+base_one_percent_low = one_percent_low / frame_gen_multiplier
+```
+
+Both are stored on the benchmark and aggregated into `base_fps_sum`, `base_low_sum` and `base_fps_buckets` on the summary. The leaderboard defaults to the **Rendered** view, so a 4x frame-gen result can't outrank a faster GPU running natively. A **Displayed** toggle shows FPS as seen on screen.
+
+Rendered FPS is measured *with frame gen running*, so it is slightly lower than the same card would score with frame gen switched off, because frame gen has its own overhead. The rendered values are always recomputed from `avg_fps` and the multiplier (`renderedFps()` in `src/shared/aggregate.ts`), so adding and removing a sample from a summary always uses identical numbers.
 
 ---
 
@@ -55,7 +67,7 @@ There is **one Firestore database** (production). Locally you run the **Function
    ```bash
    npm install
    ```
-2. **Log in to Firebase** and confirm the project ID in `.firebaserc` (default `gta6benchmark`):
+2. **Log in to Firebase** and confirm the project ID in `.firebaserc` (default `gta6-benchmark`):
    ```bash
    npx firebase login
    ```
@@ -128,7 +140,7 @@ The transaction tests run `submitBenchmarkTx` and `deleteMyDataTx` against an in
 
 ### 1. Cloudflare Turnstile keys
 1. Cloudflare dashboard → **Turnstile** → **Add widget**.
-2. **Hostnames:** your custom domain (e.g. `gta6benchmark.com`), `gta6benchmark.web.app` and `gta6benchmark.firebaseapp.com`.
+2. **Hostnames:** your custom domain (e.g. `gta6benchmark.com`), `gta6-benchmark.web.app` and `gta6-benchmark.firebaseapp.com`.
 3. **Widget mode: Managed.** The app renders it with `appearance: "interaction-only"`, so most visitors never see it.
 4. Put the **site key** (public) in `.env.production` as `VITE_TURNSTILE_SITE_KEY`.
 5. Store the **secret key** as a Firebase secret (next step).
@@ -148,7 +160,7 @@ npx firebase functions:secrets:set TURNSTILE_SECRET
 ### 3. Firestore TTL for `rate_limits`
 Console: Firestore → **Time-to-live** → *Create policy* → collection group `rate_limits`, timestamp field `expires_at`. Or with gcloud:
 ```bash
-gcloud firestore fields ttls update expires_at --collection-group=rate_limits --enable-ttl --project=gta6benchmark
+gcloud firestore fields ttls update expires_at --collection-group=rate_limits --enable-ttl --project=gta6-benchmark
 ```
 TTL deletion is lazy (usually within about 24h of expiry). That is fine: the rate-limit logic checks `window_start` itself, so TTL only does housekeeping.
 
@@ -187,7 +199,7 @@ This is a burst guard at the edge. The 5 per hour limit is enforced by the funct
 **Bot Fight Mode:** leave it **off**. On the Free plan it can't be skipped per path, and its JS challenges can break `fetch()` POSTs to `/api/*`. Turnstile already covers bots.
 
 ### Hardening note: origin bypass
-Someone can call the function directly (via `gta6benchmark.web.app/api/...` or the `run.app` URL) and send a forged `cf-connecting-ip`, which lets them dodge the per-IP rate limit. Every submission still needs a valid, single-use Turnstile token, so the impact is small. To close the gap:
+Someone can call the function directly (via `gta6-benchmark.web.app/api/...` or the `run.app` URL) and send a forged `cf-connecting-ip`, which lets them dodge the per-IP rate limit. Every submission still needs a valid, single-use Turnstile token, so the impact is small. To close the gap:
 1. Add a Cloudflare **Transform Rule** that sets a secret request header (e.g. `x-edge-auth`).
 2. Store the same value as a Firebase secret.
 3. Change `getClientIp` in `functions/src/security.ts` to trust `cf-connecting-ip` only when that header matches.

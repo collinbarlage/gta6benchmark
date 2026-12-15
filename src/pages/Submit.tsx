@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Combobox } from "../components/Combobox";
 import { Notice } from "../components/Notice";
+import { Select, optionsOf } from "../components/Select";
 import { Turnstile, type TurnstileHandle } from "../components/Turnstile";
 import { ApiClientError, submitBenchmark } from "../lib/api";
 import { getDeviceToken } from "../lib/deviceToken";
@@ -8,12 +9,15 @@ import { DEV_MODE, TURNSTILE_SITE_KEY } from "../lib/env";
 import { Link } from "../lib/router";
 import { invalidateSummaries } from "../lib/summaries";
 import {
+  FRAME_GEN_MULTIPLIERS,
   LAUNCHERS,
   LIMITS,
   PORT_RUNTIMES,
   PRESETS,
   RESOLUTIONS,
   UPSCALERS,
+  knownVersionsFor,
+  type FrameGenMultiplier,
   type Launcher,
   type PortRuntime,
   type Preset,
@@ -21,6 +25,7 @@ import {
   type Upscaling,
 } from "../shared/constants";
 import { CPU_MODELS, GPU_MODELS } from "../shared/hardware";
+import { renderedFps } from "../shared/aggregate";
 import type { BenchmarkInput, SubmitBenchmarkResponse } from "../shared/types";
 import { validateBenchmarkInput } from "../shared/validation";
 import { leaderboardHref } from "./Leaderboard";
@@ -35,12 +40,16 @@ interface FormState {
   resolution: Resolution;
   upscaling: Upscaling;
   frame_gen: boolean;
+  frame_gen_multiplier: FrameGenMultiplier;
   preset: Preset;
   avg_fps: string;
   one_percent_low: string;
 }
 
 const HW_KEY = "gta6bench_last_hardware";
+
+/** Select value for the "type it yourself" escape hatch; never submitted. */
+const OTHER_VERSION = "__other__";
 
 function initialState(): FormState {
   let hw: Partial<FormState> = {};
@@ -59,6 +68,7 @@ function initialState(): FormState {
     resolution: "1440p",
     upscaling: "Native",
     frame_gen: false,
+    frame_gen_multiplier: 2,
     preset: "Series X",
     avg_fps: "",
     one_percent_low: "",
@@ -70,11 +80,28 @@ export function Submit() {
   const [token, setToken] = useState<string | null>(null);
   const [turnstileError, setTurnstileError] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
+  const [customVersion, setCustomVersion] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ res: SubmitBenchmarkResponse; input: BenchmarkInput } | null>(null);
   const turnstile = useRef<TurnstileHandle>(null);
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  const knownVersions = knownVersionsFor(form.port_runtime);
+  const showVersionText = knownVersions.length === 0 || customVersion;
+
+  function changeRuntime(v: PortRuntime | "") {
+    if (v === form.port_runtime) return;
+    // A version from one layer means nothing for another, so start fresh.
+    setForm((f) => ({ ...f, port_runtime: v, runtime_version: "" }));
+    setCustomVersion(false);
+  }
+
+  function pickVersion(v: string) {
+    const other = v === OTHER_VERSION;
+    setCustomVersion(other);
+    set("runtime_version", other ? "" : v);
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -83,6 +110,7 @@ export function Submit() {
     const candidate = {
       ...form,
       ram_gb: Number(form.ram_gb),
+      frame_gen_multiplier: form.frame_gen ? form.frame_gen_multiplier : null,
       avg_fps: Number(form.avg_fps),
       one_percent_low: Number(form.one_percent_low),
     };
@@ -138,7 +166,7 @@ export function Submit() {
     <div className="mx-auto max-w-3xl space-y-6">
       <section>
         <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">Submit a benchmark</h1>
-        <p className="mt-1 text-sm text-zinc-400">
+        <p className="mt-1 text-sm text-night-400">
           One entry per browser for each layer, version and resolution; submitting again replaces your earlier numbers.
           We never collect files or anything identifying. <Link to="/privacy" className="link">Privacy</Link>
         </p>
@@ -147,34 +175,39 @@ export function Submit() {
       <form onSubmit={onSubmit} className="space-y-6" noValidate>
         <Fieldset title="Compatibility layer">
           <Field label="Layer" htmlFor="port_runtime" required>
-            <select id="port_runtime" className="input" value={form.port_runtime} onChange={(e) => set("port_runtime", e.target.value as PortRuntime)}>
-              <option value="" disabled>
-                Choose…
-              </option>
-              {PORT_RUNTIMES.map((r) => (
-                <option key={r}>{r}</option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Layer version" htmlFor="runtime_version" required>
-            <input
-              id="runtime_version"
-              className="input"
-              placeholder="e.g. 0.7.2"
-              maxLength={LIMITS.runtimeVersionMaxLength}
-              value={form.runtime_version}
-              onChange={(e) => set("runtime_version", e.target.value)}
+            <Select<PortRuntime | "">
+              id="port_runtime"
+              value={form.port_runtime}
+              options={optionsOf(PORT_RUNTIMES)}
+              onChange={changeRuntime}
             />
           </Field>
+          <Field label="Layer version" htmlFor="runtime_version" required>
+            {knownVersions.length > 0 && (
+              <Select<string>
+                id={showVersionText ? "runtime_version_pick" : "runtime_version"}
+                value={customVersion ? OTHER_VERSION : form.runtime_version}
+                options={[
+                  ...knownVersions.map((v) => ({ value: v, label: v })),
+                  { value: OTHER_VERSION, label: "Other / custom build…" },
+                ]}
+                onChange={pickVersion}
+              />
+            )}
+            {showVersionText && (
+              <input
+                id="runtime_version"
+                className={knownVersions.length > 0 ? "input mt-2" : "input"}
+                placeholder={knownVersions.length > 0 ? "Type your version" : "e.g. 0.7.2"}
+                maxLength={LIMITS.runtimeVersionMaxLength}
+                autoFocus={customVersion}
+                value={form.runtime_version}
+                onChange={(e) => set("runtime_version", e.target.value)}
+              />
+            )}
+          </Field>
           <Field label="Launcher" htmlFor="launcher" required>
-            <select id="launcher" className="input" value={form.launcher} onChange={(e) => set("launcher", e.target.value as Launcher)}>
-              <option value="" disabled>
-                Choose…
-              </option>
-              {LAUNCHERS.map((l) => (
-                <option key={l}>{l}</option>
-              ))}
-            </select>
+            <Select<Launcher | ""> id="launcher" value={form.launcher} options={optionsOf(LAUNCHERS)} onChange={(v) => set("launcher", v)} />
           </Field>
         </Fieldset>
 
@@ -202,35 +235,49 @@ export function Submit() {
 
         <Fieldset title="Settings">
           <Field label="Resolution" htmlFor="resolution" required>
-            <select id="resolution" className="input" value={form.resolution} onChange={(e) => set("resolution", e.target.value as Resolution)}>
-              {RESOLUTIONS.map((r) => (
-                <option key={r}>{r}</option>
-              ))}
-            </select>
+            <Select<Resolution> id="resolution" value={form.resolution} options={optionsOf(RESOLUTIONS)} onChange={(v) => set("resolution", v)} />
           </Field>
           <Field label="Upscaling" htmlFor="upscaling" required>
-            <select id="upscaling" className="input" value={form.upscaling} onChange={(e) => set("upscaling", e.target.value as Upscaling)}>
-              {UPSCALERS.map((u) => (
-                <option key={u}>{u}</option>
-              ))}
-            </select>
+            <Select<Upscaling> id="upscaling" value={form.upscaling} options={optionsOf(UPSCALERS)} onChange={(v) => set("upscaling", v)} />
           </Field>
           <Field label="Graphics preset" htmlFor="preset" required>
-            <select id="preset" className="input" value={form.preset} onChange={(e) => set("preset", e.target.value as Preset)}>
-              {PRESETS.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
+            <Select<Preset> id="preset" value={form.preset} options={optionsOf(PRESETS)} onChange={(v) => set("preset", v)} />
           </Field>
-          <label className="flex items-center gap-3 self-end rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-zinc-200 sm:col-span-3">
-            <input
-              type="checkbox"
-              className="size-4 accent-pink-500"
-              checked={form.frame_gen}
-              onChange={(e) => set("frame_gen", e.target.checked)}
-            />
-            Frame generation enabled
-          </label>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-night-700 bg-night-950 px-3 py-2.5 sm:col-span-3">
+            <label className="flex items-center gap-3 text-sm text-night-200">
+              <input
+                type="checkbox"
+                className="size-4 accent-glow-500"
+                checked={form.frame_gen}
+                onChange={(e) => set("frame_gen", e.target.checked)}
+              />
+              Frame generation enabled
+            </label>
+            {form.frame_gen && (
+              <div className="flex items-center gap-2 text-sm">
+                <span className="text-night-400" id="fg-mult-label">
+                  Multiplier
+                </span>
+                <div className="flex rounded-md border border-night-700 p-0.5" role="radiogroup" aria-labelledby="fg-mult-label">
+                  {FRAME_GEN_MULTIPLIERS.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      role="radio"
+                      aria-checked={form.frame_gen_multiplier === m}
+                      onClick={() => set("frame_gen_multiplier", m)}
+                      className={`rounded px-2.5 py-1 font-medium tabular-nums transition ${
+                        form.frame_gen_multiplier === m ? "bg-sunset font-semibold text-night-950" : "text-night-400 hover:text-white"
+                      }`}
+                    >
+                      {m}x
+                    </button>
+                  ))}
+                </div>
+                <span className="text-xs text-night-500">2x = DLSS 3 / FSR 3 / XeSS FG · 3x–4x = DLSS 4 Multi Frame Gen</span>
+              </div>
+            )}
+          </div>
         </Fieldset>
 
         <Fieldset title="Results">
@@ -260,9 +307,7 @@ export function Submit() {
               onChange={(e) => set("one_percent_low", e.target.value)}
             />
           </Field>
-          <p className="self-end text-xs text-zinc-500 sm:col-span-1">
-            Use a frame-time tool (e.g. PresentMon, CapFrameX, MangoHud) over a few minutes of gameplay.
-          </p>
+          <RenderedReadout form={form} />
         </Fieldset>
 
         {errors.length > 0 && (
@@ -284,7 +329,7 @@ export function Submit() {
           <button type="submit" className="btn-primary" disabled={busy || !token}>
             {busy ? "Submitting…" : "Submit benchmark"}
           </button>
-          {!token && !turnstileError && <span className="text-sm text-zinc-500">Verifying you're human…</span>}
+          {!token && !turnstileError && <span className="text-sm text-night-500">Verifying you're human…</span>}
           {DEV_MODE && <span className="text-xs text-amber-300">Dev mode: every submit creates a new row.</span>}
         </div>
         {TURNSTILE_SITE_KEY ? (
@@ -301,8 +346,8 @@ export function Submit() {
 
 function Fieldset({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <fieldset className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-5">
-      <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-pink-400">{title}</legend>
+    <fieldset className="rounded-xl border border-night-800 bg-night-900/60 p-4 sm:p-5">
+      <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-glow-400">{title}</legend>
       <div className="grid gap-4 sm:grid-cols-3">{children}</div>
     </fieldset>
   );
@@ -311,11 +356,41 @@ function Fieldset({ title, children }: { title: string; children: ReactNode }) {
 function Field({ label, htmlFor, required, children }: { label: string; htmlFor: string; required?: boolean; children: ReactNode }) {
   return (
     <div>
-      <label htmlFor={htmlFor} className="mb-1 block text-sm font-medium text-zinc-300">
+      <label htmlFor={htmlFor} className="mb-1 block text-sm font-medium text-night-300">
         {label}
-        {required && <span className="text-pink-400"> *</span>}
+        {required && <span className="text-glow-400"> *</span>}
       </label>
       {children}
+    </div>
+  );
+}
+
+/** Live "without frame gen" math under the FPS inputs. */
+function RenderedReadout({ form }: { form: FormState }) {
+  const avg = Number(form.avg_fps);
+  const low = Number(form.one_percent_low);
+  if (!form.frame_gen || !(avg > 0)) {
+    return (
+      <p className="self-end text-xs text-night-500">
+        Use a frame-time tool (e.g. PresentMon, CapFrameX, MangoHud) over a few minutes of gameplay.
+        {form.frame_gen && " Enter the FPS shown with frame generation on."}
+      </p>
+    );
+  }
+  const base = renderedFps({
+    avg_fps: avg,
+    one_percent_low: low > 0 ? low : 0,
+    frame_gen: true,
+    frame_gen_multiplier: form.frame_gen_multiplier,
+  });
+  return (
+    <div className="self-end rounded-lg border border-glow-500/30 bg-glow-500/10 px-3 py-2 text-xs text-glow-100" aria-live="polite">
+      <p className="font-semibold">
+        ≈ {base.fps} FPS rendered{low > 0 && <> · {base.low} 1% low</>}
+      </p>
+      <p className="mt-0.5 text-glow-200/70">
+        Without frame gen: {avg} ÷ {form.frame_gen_multiplier}. Ranked on the leaderboard's "Rendered" view.
+      </p>
     </div>
   );
 }

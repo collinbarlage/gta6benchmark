@@ -1,36 +1,86 @@
 @import "tailwindcss";
 
+/* Palette: dusk purples + a gold→coral→magenta "sunset" accent. */
+@theme {
+  --color-night-50: #fbf4ff;
+  --color-night-100: #f1eaff;
+  --color-night-200: #e5ddff;
+  --color-night-300: #ccc2f5;
+  --color-night-400: #b1a1e8;
+  --color-night-500: #8b80c2;
+  --color-night-600: #5a5589;
+  --color-night-700: #38365d;
+  --color-night-800: #252644;
+  --color-night-900: #18182d;
+  --color-night-950: #0c0d1b;
+
+  --color-glow-100: #ffe3ea;
+  --color-glow-200: #ffc9d7;
+  --color-glow-300: #ffb2c6;
+  --color-glow-400: #fc97b1;
+  --color-glow-500: #f77e9c;
+  --color-glow-600: #e963c7;
+
+  --color-sunset-gold: #ffdf80;
+  --color-sunset-coral: #f4717c;
+  --color-sunset-magenta: #e963c7;
+
+  --color-yellow-warning: #ffdf80;
+}
+
+/* Accent fills. Pair with dark text (text-night-950): white on coral fails contrast. */
+@utility bg-sunset {
+  background-image: linear-gradient(135deg, #fbc28b 0%, #f1859c 50%, #b58bd6 100%);
+}
+@utility bg-sunset-linear {
+  background-image: linear-gradient(90deg, #fbc28b 0%, #f1859c 50%, #b58bd6 100%);
+}
+
 @layer base {
   html {
     color-scheme: dark;
+    min-height: 100%;
+    background-color: #0c0d1b;
+    background-image:
+      radial-gradient(70% 45% at 50% -8%, #e963c726 0%, transparent 70%),
+      linear-gradient(270deg, #1f1f38 0.55%, #18182d 30.38%, #111222 65.19%, #0c0d1b 100%);
+    background-attachment: fixed;
+  }
+  ::selection {
+    background: #e963c7;
+    color: #0c0d1b;
   }
   body {
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
   code {
-    @apply rounded bg-zinc-800 px-1 py-0.5 font-mono text-[0.85em] text-zinc-200;
+    @apply rounded bg-night-800 px-1 py-0.5 font-mono text-[0.85em] text-night-200;
   }
 }
 
 @layer components {
   .input {
-    @apply w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500
-      focus:border-pink-500 focus:ring-2 focus:ring-pink-500/30 focus:outline-none;
+    @apply w-full rounded-lg border border-night-700 bg-night-950 px-3 py-2 text-sm text-night-100 placeholder:text-night-500
+      focus:border-glow-500 focus:ring-2 focus:ring-glow-500/30 focus:outline-none;
   }
   .btn-primary {
-    @apply rounded-lg bg-gradient-to-r from-pink-500 to-orange-400 px-4 py-2 text-sm font-semibold text-white shadow
+    @apply rounded-lg bg-sunset px-4 py-2 text-sm font-semibold text-night-950 shadow-lg shadow-glow-600/20
       transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100;
   }
   .btn-secondary {
-    @apply rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-semibold text-zinc-200 transition
-      hover:bg-zinc-800 disabled:opacity-50;
+    @apply rounded-lg border border-night-700 bg-night-900 px-4 py-2 text-sm font-semibold text-night-200 transition
+      hover:bg-night-800 disabled:opacity-50;
   }
   .btn-danger {
     @apply rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-500
       disabled:cursor-not-allowed disabled:opacity-50;
   }
   .link {
-    @apply text-pink-400 underline-offset-2 hover:underline;
+    @apply text-glow-400 underline-offset-2 hover:underline;
   }
+}
+
+.dev-warning {
+  background-color: var(--color-yellow-warning);
 }

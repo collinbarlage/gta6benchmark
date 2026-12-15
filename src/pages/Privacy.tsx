@@ -7,10 +7,10 @@ import { DEVICE_TOKEN_KEY, IP_HASH_RETENTION_DAYS, RATE_LIMIT_MAX } from "../sha
 
 export function Privacy() {
   return (
-    <article className="mx-auto max-w-3xl space-y-8 text-zinc-300">
+    <article className="mx-auto max-w-3xl space-y-8 text-night-300">
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">Privacy policy</h1>
-        <p className="mt-1 text-sm text-zinc-500">Short version: we store hardware + FPS numbers, and hashes we can't reverse.</p>
+        <p className="mt-1 text-sm text-night-500">Short version: we store hardware + FPS numbers, and hashes we can't reverse.</p>
       </header>
 
       <Section title="What we collect">
@@ -138,10 +138,10 @@ function DeleteMyData() {
       <dialog
         ref={dialog}
         onClose={() => setConfirming(false)}
-        className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-xl border border-zinc-700 bg-zinc-900 p-6 text-zinc-200 backdrop:bg-black/70"
+        className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-xl border border-night-700 bg-night-900 p-6 text-night-200 backdrop:bg-black/70"
       >
         <h3 className="text-lg font-semibold text-white">Delete all your submissions?</h3>
-        <p className="mt-2 text-sm text-zinc-400">This can't be undone. Your entries will disappear from the leaderboard immediately.</p>
+        <p className="mt-2 text-sm text-night-400">This can't be undone. Your entries will disappear from the leaderboard immediately.</p>
         <div className="mt-6 flex justify-end gap-3">
           <button className="btn-secondary" onClick={() => setConfirming(false)} disabled={busy} autoFocus>
             Cancel

@@ -7,7 +7,7 @@ import {
   RATE_LIMIT_MAX,
   RATE_LIMIT_WINDOW_MS,
 } from "../../src/shared/constants";
-import { addSample, emptySummary, nextRateLimit, removeSample } from "../../src/shared/aggregate";
+import { addSample, emptySummary, nextRateLimit, removeSample, renderedFps } from "../../src/shared/aggregate";
 import { benchmarkDocId, summaryDocId } from "../../src/shared/ids";
 import type {
   BenchmarkDoc,
@@ -96,8 +96,11 @@ export async function submitBenchmarkTx(tx: TxStore, p: SubmitParams): Promise<S
   const target = summaries.get(newSummaryId) ?? emptySummary(input);
   summaries.set(newSummaryId, addSample(target, input));
 
+  const base = renderedFps(input);
   const doc: BenchmarkDoc = {
     ...input,
+    base_fps: base.fps,
+    base_one_percent_low: base.low,
     device_hash: deviceHash,
     ip_hash: ipHash,
     ip_hash_expires_at: ipHash ? new Date(now.getTime() + IP_HASH_RETENTION_DAYS * DAY_MS) : null,
