@@ -33,11 +33,11 @@ def runtime(name, version):
     if n.startswith(("larpcity", "cnf", "larp community", "larp (linux")):
         return "LarpCity"
     if n.startswith("larp-amd"):
-        # The 1.x-amd builds track LarpCity releases; the 4.x line is its own fork.
-        return "LarpCity" if v.startswith("1.") else "Other"
+        # The 1.x-amd builds track LarpCity releases; the 4.x line is its own fork (not a listed layer).
+        return "LarpCity" if v.startswith("1.") else None
     if n.startswith("victory-nvidia") or n.startswith("victory (") or n == "victory":
         return "VIctory"
-    return "Other"
+    return None  # not a layer we list; the submit form has no "Other"
 
 def version(v):
     if v is None:
@@ -93,7 +93,7 @@ for r in data["rows"]:
     url = r["source_url"]
     rt = runtime(r["port_runtime"], r["runtime_version"])
     if rt is None:
-        skips["no layer"] += 1; continue
+        skips["no listed layer"] += 1; continue
     res = RES.get(r["resolution"] or "")
     if res is None:
         skips["no usable resolution"] += 1; continue

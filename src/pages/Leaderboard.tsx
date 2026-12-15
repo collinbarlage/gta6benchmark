@@ -6,11 +6,12 @@ import { Notice } from "../components/Notice";
 import { Select, optionsOf } from "../components/Select";
 import { fetchSummaries, type LeaderboardFilters, type LeaderboardRow } from "../lib/summaries";
 import {
-  PORT_RUNTIMES,
+  LEADERBOARD_RUNTIMES,
   RAM_SIZES,
   RESOLUTIONS,
   isRamSize,
-  type PortRuntime,
+  layerColor,
+  type LeaderboardRuntime,
   type RamSize,
   type Resolution,
 } from "../shared/constants";
@@ -28,7 +29,7 @@ const SORTS: Record<SortKey, { label: string; value: (r: StatRow) => number }> =
 };
 
 const SORT_OPTIONS = (Object.keys(SORTS) as SortKey[]).map((k) => ({ value: k, label: SORTS[k].label }));
-const RUNTIME_OPTIONS = [{ value: "" as const, label: "All layers" }, ...optionsOf(PORT_RUNTIMES)];
+const RUNTIME_OPTIONS = [{ value: "" as const, label: "All layers" }, ...optionsOf(LEADERBOARD_RUNTIMES, layerColor)];
 const RAM_OPTIONS = [{ value: "", label: "All" }, ...RAM_SIZES.map((n) => ({ value: String(n), label: `${n} GB` }))];
 
 const DEFAULT_RES: Resolution = "1440p";
@@ -49,7 +50,7 @@ function readFilters(search: string): LeaderboardFilters & { sort: SortKey; metr
   const sort = p.get("sort") as SortKey | null;
   const ram = Number(p.get("ram"));
   return {
-    port_runtime: (PORT_RUNTIMES as readonly string[]).includes(runtime) ? (runtime as PortRuntime) : "",
+    port_runtime: (LEADERBOARD_RUNTIMES as readonly string[]).includes(runtime) ? (runtime as LeaderboardRuntime) : "",
     resolution: res === "all" ? "" : (RESOLUTIONS as readonly string[]).includes(res ?? "") ? (res as Resolution) : DEFAULT_RES,
     gpu_model: GPU_MODELS.includes(p.get("gpu") ?? "") ? p.get("gpu")! : "",
     cpu_model: CPU_MODELS.includes(p.get("cpu") ?? "") ? p.get("cpu")! : "",
@@ -147,7 +148,7 @@ export function Leaderboard() {
             <label className="mb-1 block text-sm font-medium text-night-300" htmlFor="f-runtime">
               Compatibility layer
             </label>
-            <Select<PortRuntime | "">
+            <Select<LeaderboardRuntime | "">
               id="f-runtime"
               value={filters.port_runtime}
               options={RUNTIME_OPTIONS}
@@ -307,12 +308,19 @@ export function Leaderboard() {
                 <th className="px-4 py-3 font-medium">#</th>
                 <th className="px-4 py-3 font-medium">GPU</th>
                 <th className="px-4 py-3 font-medium">Layer</th>
-                <th className="px-4 py-3 font-medium">Res</th>
-                <th className="px-4 py-3 text-right font-medium">Median</th>
-                <th className="px-4 py-3 text-right font-medium">Mean</th>
-                <th className="px-4 py-3 text-right font-medium">1% low</th>
+                {/* w-px + an invisible "1080p" sizer pins this column to the widest value, so the
+                    grid doesn't reflow when every row is the narrower "4K". */}
+                <th className="w-px whitespace-nowrap px-4 py-3 font-medium">
+                  Res
+                  <span aria-hidden="true" className="invisible block h-0 overflow-hidden text-sm normal-case tracking-normal tabular-nums">
+                    1080p
+                  </span>
+                </th>
+                <SortHeader label="Median FPS" sortKey="median" active={filters.sort} onSort={(sort) => update({ sort })} />
+                <SortHeader label="Mean FPS" sortKey="mean" active={filters.sort} onSort={(sort) => update({ sort })} />
+                <SortHeader label="1% low" sortKey="low" active={filters.sort} onSort={(sort) => update({ sort })} />
                 <th className="w-48 px-4 py-3 font-medium">Spread (p10–p90)</th>
-                <th className="px-4 py-3 text-right font-medium">Samples</th>
+                <SortHeader label="Samples" sortKey="samples" active={filters.sort} onSort={(sort) => update({ sort })} />
               </tr>
             </thead>
             <tbody className="divide-y divide-night-800/80">
@@ -320,8 +328,14 @@ export function Leaderboard() {
                 <tr key={r.id} className="bg-night-950/40 hover:bg-night-800/50">
                   <td className="px-4 py-3 tabular-nums text-night-500">{i + 1}</td>
                   <td className="px-4 py-3 font-medium text-night-100">{r.gpu_model}</td>
-                  <td className="px-4 py-3 text-night-300">{r.port_runtime}</td>
-                  <td className="px-4 py-3 text-night-300">{r.resolution}</td>
+                  <td className="px-4 py-3">
+                    <LayerBadge
+                      runtime={r.port_runtime}
+                      active={filters.port_runtime === r.port_runtime}
+                      onPick={(port_runtime) => update({ port_runtime })}
+                    />
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 tabular-nums text-night-300">{r.resolution}</td>
                   <td className="px-4 py-3 text-right text-base font-semibold tabular-nums text-white">
                     {fmt(r.stats.medianFps)}
                   </td>
@@ -341,6 +355,47 @@ export function Leaderboard() {
   );
 }
 
+/**
+ * Right-aligned numeric column header that sorts the table by its key. Sorting is always
+ * highest-first, so the active column shows a down caret; inactive ones show a faint one on hover.
+ * The caret sits left of the label so the label stays flush with the numbers below it.
+ */
+function SortHeader({
+  label,
+  sortKey,
+  active,
+  onSort,
+}: {
+  label: string;
+  sortKey: SortKey;
+  active: SortKey;
+  onSort: (k: SortKey) => void;
+}) {
+  const isActive = active === sortKey;
+  return (
+    <th className="px-4 py-3 text-right font-medium" aria-sort={isActive ? "descending" : undefined}>
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        title={isActive ? `Sorted by ${SORTS[sortKey].label}` : `Sort by ${SORTS[sortKey].label}`}
+        className={`group -mx-1 inline-flex items-center whitespace-nowrap gap-1 rounded px-1 uppercase tracking-wide transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sunset-gold ${
+          isActive ? "text-white" : "hover:text-white"
+        }`}
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 20 20"
+          className={`size-3.5 transition-opacity ${isActive ? "opacity-100" : "opacity-0 group-hover:opacity-50 group-focus-visible:opacity-50"}`}
+          fill="currentColor"
+        >
+          <path d="M5.5 7.5h9L10 13z" />
+        </svg>
+        {label}
+      </button>
+    </th>
+  );
+}
+
 function SpreadBar({ row, max }: { row: StatRow; max: number }) {
   const { p10, p90, medianFps } = row.stats;
   if (p10 === null || p90 === null || medianFps === null) return null;
@@ -357,5 +412,30 @@ function SpreadBar({ row, max }: { row: StatRow; max: number }) {
       />
       <div className="absolute -top-0.5 h-3 w-0.5 rounded bg-white" style={{ left: pct(medianFps) }} />
     </div>
+  );
+}
+
+/** Colored layer pill; clicking it filters the leaderboard to that layer. */
+function LayerBadge({ runtime, active, onPick }: { runtime: string; active: boolean; onPick: (r: LeaderboardRuntime) => void }) {
+  const color = layerColor(runtime);
+  const className = "inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium";
+  const style = { color, borderColor: `${color}66`, backgroundColor: `${color}1a` };
+  if (active || !(LEADERBOARD_RUNTIMES as readonly string[]).includes(runtime)) {
+    return (
+      <span className={className} style={style}>
+        {runtime}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      title={`Show only ${runtime}`}
+      onClick={() => onPick(runtime as LeaderboardRuntime)}
+      className={`${className} cursor-pointer transition hover:brightness-125 focus-visible:outline-2 focus-visible:outline-offset-2`}
+      style={{ ...style, outlineColor: color }}
+    >
+      {runtime}
+    </button>
   );
 }

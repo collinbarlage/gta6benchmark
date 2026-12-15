@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <!-- CSS linear-gradient(135deg, …): top-left to bottom-right -->
+    <linearGradient id="sunrise" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbc28b"/>
+      <stop offset="0.5" stop-color="#f1859c"/>
+      <stop offset="1" stop-color="#b58bd6"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="url(#sunrise)"/>
+  <path d="M7 22l6-7 5 4 7-9" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

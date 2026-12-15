@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 export interface SelectOption<T extends string> {
   value: T;
   label: string;
+  /** CSS color for the label text. */
+  color?: string;
 }
 
 interface Props<T extends string> {
@@ -15,9 +17,9 @@ interface Props<T extends string> {
   placeholder?: string;
 }
 
-/** Build options from a plain list where value and label are the same. */
-export function optionsOf<T extends string>(values: readonly T[]): SelectOption<T>[] {
-  return values.map((v) => ({ value: v, label: v }));
+/** Build options from a plain list where value and label are the same, optionally with a text color each. */
+export function optionsOf<T extends string>(values: readonly T[], colorOf?: (value: T) => string): SelectOption<T>[] {
+  return values.map((v) => ({ value: v, label: v, color: colorOf?.(v) }));
 }
 
 /**
@@ -119,7 +121,12 @@ export function Select<T extends string>({ id, value, options, onChange, placeho
         onKeyDown={onKeyDown}
         className="input flex items-center justify-between gap-2 text-left"
       >
-        <span className={`truncate ${selected ? "" : "text-night-500"}`}>{selected?.label ?? placeholder}</span>
+        <span
+          className={`truncate ${selected ? "" : "text-night-500"}`}
+          style={selected?.color ? { color: selected.color } : undefined}
+        >
+          {selected?.label ?? placeholder}
+        </span>
         <svg
           aria-hidden="true"
           viewBox="0 0 20 20"
@@ -159,7 +166,7 @@ export function Select<T extends string>({ id, value, options, onChange, placeho
               <span aria-hidden="true" className="w-3 text-glow-400">
                 {o.value === value ? "✓" : ""}
               </span>
-              {o.label}
+              <span style={o.color ? { color: o.color } : undefined}>{o.label}</span>
             </li>
           ))}
         </ul>

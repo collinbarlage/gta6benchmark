@@ -125,7 +125,7 @@ describe("summaryStats", () => {
 
   it("returns nulls for an empty summary", () => {
     const s = summaryStats({
-      port_runtime: "XCL",
+      port_runtime: "Foxhound",
       gpu_model: "Intel Arc B580",
       resolution: "4K",
       sample_count: 0,

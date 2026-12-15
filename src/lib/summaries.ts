@@ -1,12 +1,12 @@
 import { collection, getDocs, limit, query, where, type QueryConstraint } from "firebase/firestore/lite";
 import { emptySummary, mergeSummaries } from "../shared/aggregate";
-import { COLLECTIONS, type PortRuntime, type RamSize, type Resolution } from "../shared/constants";
+import { COLLECTIONS, type LeaderboardRuntime, type RamSize, type Resolution } from "../shared/constants";
 import { summaryDocId } from "../shared/ids";
 import type { HwSummaryDoc, SummaryDoc } from "../shared/types";
 import { db } from "./firebase";
 
 export interface LeaderboardFilters {
-  port_runtime: PortRuntime | "";
+  port_runtime: LeaderboardRuntime | "";
   gpu_model: string;
   resolution: Resolution | "";
   /** "" = any CPU. */

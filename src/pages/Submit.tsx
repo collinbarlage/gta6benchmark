@@ -19,6 +19,7 @@ import {
   UPSCALERS,
   isRamSize,
   knownVersionsFor,
+  layerColor,
   type FrameGenMultiplier,
   type Launcher,
   type PortRuntime,
@@ -183,7 +184,7 @@ export function Submit() {
             <Select<PortRuntime | "">
               id="port_runtime"
               value={form.port_runtime}
-              options={optionsOf(PORT_RUNTIMES)}
+              options={optionsOf(PORT_RUNTIMES, layerColor)}
               onChange={changeRuntime}
             />
           </Field>

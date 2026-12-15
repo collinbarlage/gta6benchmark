@@ -8,10 +8,30 @@ export const PORT_RUNTIMES = [
   "Foxhound",
   "VIctory",
   "OceanDrive",
-  "XCL",
-  "Other",
 ] as const;
 export type PortRuntime = (typeof PORT_RUNTIMES)[number];
+
+/**
+ * Layers the leaderboard can filter by: every submittable layer plus "Other", which can no
+ * longer be submitted but still has older entries in the database.
+ */
+export const LEADERBOARD_RUNTIMES = [...PORT_RUNTIMES, "Other"] as const;
+export type LeaderboardRuntime = (typeof LEADERBOARD_RUNTIMES)[number];
+
+/** Each layer's color in dropdowns and the leaderboard. */
+export const LAYER_COLORS: Record<PortRuntime, string> = {
+  VODKA: "#f97316",
+  "VODKA-RDNA": "#f9162a",
+  LarpCity: "#e963c7",
+  Foxhound: "#ffdb72",
+  VIctory: "#58dd8d",
+  OceanDrive: "#f5a4a4",
+};
+
+/** Color for a stored layer name; a layer with no color (e.g. old "Other" rows) gets neutral gray. */
+export function layerColor(runtime: string): string {
+  return LAYER_COLORS[runtime as PortRuntime] ?? "#94a3b8";
+}
 
 /**
  * Release versions we know exist for each layer, newest first. Layers listed here get a
