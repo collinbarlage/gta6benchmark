@@ -224,3 +224,10 @@ Someone can call the function directly (via `gta6-benchmark.web.app/api/...` or 
 - The web app uses `firebase/firestore/lite` (REST, no realtime listeners).
 - Each submission costs roughly 4–6 reads and 4–6 writes (one `summaries` and one `hw_summaries` doc, two of each when a replacement moves the score).
 - Functions use 256 MiB, have `minInstances` 0, and `maxInstances: 5`.
+
+# TODO:
+- refactor "layer" to "build
+- clicking on a row in the leader board should go to a new "details" page. where we see every benchmark listed with all specs (ram and cpu) sorted by fps. do this simply with query params that indicitae the clicked on params, so we could do a simple db search. unless you could think of a better way to implement. i want a minimal, effiencet way of doing this
+- fix recaptia?
+- order RAM with 16, 32, 64, 128 FIRST. then the rest
+- paginated results
