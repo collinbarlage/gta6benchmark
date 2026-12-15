@@ -42,7 +42,7 @@
     min-height: 100%;
     background-color: #0c0d1b;
     background-image:
-      radial-gradient(70% 45% at 50% -8%, #e963c726 0%, transparent 70%),
+      radial-gradient(70% 45% at 50% -8%, #0c0d1b 0%, transparent 70%),
       linear-gradient(270deg, #1f1f38 0.55%, #18182d 30.38%, #111222 65.19%, #0c0d1b 100%);
     background-attachment: fixed;
   }
