@@ -5,8 +5,16 @@ import { Link, useLocation } from "../lib/router";
 import { Notice } from "../components/Notice";
 import { Select, optionsOf } from "../components/Select";
 import { fetchSummaries, type LeaderboardFilters, type LeaderboardRow } from "../lib/summaries";
-import { PORT_RUNTIMES, RESOLUTIONS, type PortRuntime, type Resolution } from "../shared/constants";
-import { GPU_MODELS } from "../shared/hardware";
+import {
+  PORT_RUNTIMES,
+  RAM_SIZES,
+  RESOLUTIONS,
+  isRamSize,
+  type PortRuntime,
+  type RamSize,
+  type Resolution,
+} from "../shared/constants";
+import { CPU_MODELS, GPU_MODELS } from "../shared/hardware";
 import { summaryStats, type FpsMetric, type SummaryStats } from "../shared/stats";
 
 type StatRow = LeaderboardRow & { stats: SummaryStats };
@@ -21,8 +29,10 @@ const SORTS: Record<SortKey, { label: string; value: (r: StatRow) => number }> =
 
 const SORT_OPTIONS = (Object.keys(SORTS) as SortKey[]).map((k) => ({ value: k, label: SORTS[k].label }));
 const RUNTIME_OPTIONS = [{ value: "" as const, label: "All layers" }, ...optionsOf(PORT_RUNTIMES)];
+const RAM_OPTIONS = [{ value: "", label: "All" }, ...RAM_SIZES.map((n) => ({ value: String(n), label: `${n} GB` }))];
 
 const DEFAULT_RES: Resolution = "1440p";
+
 
 /** Default view strips generated frames so 4x frame gen doesn't outrank a faster GPU running native. */
 const DEFAULT_METRIC: FpsMetric = "rendered";
@@ -37,10 +47,13 @@ function readFilters(search: string): LeaderboardFilters & { sort: SortKey; metr
   const runtime = p.get("runtime") ?? "";
   const res = p.get("res");
   const sort = p.get("sort") as SortKey | null;
+  const ram = Number(p.get("ram"));
   return {
     port_runtime: (PORT_RUNTIMES as readonly string[]).includes(runtime) ? (runtime as PortRuntime) : "",
     resolution: res === "all" ? "" : (RESOLUTIONS as readonly string[]).includes(res ?? "") ? (res as Resolution) : DEFAULT_RES,
     gpu_model: GPU_MODELS.includes(p.get("gpu") ?? "") ? p.get("gpu")! : "",
+    cpu_model: CPU_MODELS.includes(p.get("cpu") ?? "") ? p.get("cpu")! : "",
+    ram_gb: isRamSize(ram) ? ram : null,
     sort: sort && sort in SORTS ? sort : "median",
     metric: p.get("fps") === "displayed" ? "displayed" : DEFAULT_METRIC,
   };
@@ -51,6 +64,8 @@ export function leaderboardHref(f: Partial<LeaderboardFilters>) {
   if (f.port_runtime) p.set("runtime", f.port_runtime);
   p.set("res", f.resolution || "all");
   if (f.gpu_model) p.set("gpu", f.gpu_model);
+  if (f.cpu_model) p.set("cpu", f.cpu_model);
+  if (f.ram_gb) p.set("ram", String(f.ram_gb));
   return `/?${p}`;
 }
 
@@ -61,6 +76,18 @@ export function Leaderboard() {
   const filters = useMemo(() => readFilters(search), [search]);
   const [rows, setRows] = useState<LeaderboardRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const hiddenActive = (filters.cpu_model ? 1 : 0) + (filters.ram_gb ? 1 : 0);
+  // Open on load when a shared link already filters on CPU/RAM, so those filters aren't invisible.
+  const [showMore, setShowMore] = useState(hiddenActive > 0);
+  // The row clips its content while animating; once fully open it stops clipping so the
+  // CPU/RAM dropdowns can extend past it.
+  const [moreSettled, setMoreSettled] = useState(showMore);
+  const toggleMore = () => {
+    const open = !showMore;
+    setShowMore(open);
+    // With reduced motion there's no transition (and no transitionend), so settle right away.
+    setMoreSettled(open && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  };
 
   const update = (patch: Partial<ReturnType<typeof readFilters>>) => {
     const next = { ...filters, ...patch };
@@ -68,6 +95,8 @@ export function Leaderboard() {
     if (next.port_runtime) p.set("runtime", next.port_runtime);
     if (next.resolution !== DEFAULT_RES) p.set("res", next.resolution || "all");
     if (next.gpu_model) p.set("gpu", next.gpu_model);
+    if (next.cpu_model) p.set("cpu", next.cpu_model);
+    if (next.ram_gb) p.set("ram", String(next.ram_gb));
     if (next.sort !== "median") p.set("sort", next.sort);
     if (next.metric !== DEFAULT_METRIC) p.set("fps", next.metric);
     const qs = p.toString();
@@ -86,7 +115,7 @@ export function Leaderboard() {
     return () => {
       cancelled = true;
     };
-  }, [filters.port_runtime, filters.resolution, filters.gpu_model]);
+  }, [filters.port_runtime, filters.resolution, filters.gpu_model, filters.cpu_model, filters.ram_gb]);
 
   const sorted = useMemo(() => {
     if (!rows) return null;
@@ -112,68 +141,139 @@ export function Leaderboard() {
         </p>
       </section>
 
-      <section className="grid gap-4 rounded-xl border border-night-800 bg-night-900/60 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.5fr_0.9fr_0.9fr]">
-        <div>
-          <label className="mb-1 block text-sm font-medium text-night-300" htmlFor="f-runtime">
-            Compatibility layer
-          </label>
-          <Select<PortRuntime | "">
-            id="f-runtime"
-            value={filters.port_runtime}
-            options={RUNTIME_OPTIONS}
-            onChange={(port_runtime) => update({ port_runtime })}
+      <section className="rounded-xl border border-night-800 bg-night-900/60 p-4 pb-2">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.5fr_0.9fr_0.9fr]">
+          <div>
+            <label className="mb-1 block text-sm font-medium text-night-300" htmlFor="f-runtime">
+              Compatibility layer
+            </label>
+            <Select<PortRuntime | "">
+              id="f-runtime"
+              value={filters.port_runtime}
+              options={RUNTIME_OPTIONS}
+              onChange={(port_runtime) => update({ port_runtime })}
+            />
+          </div>
+          <div>
+            <span className="mb-1 block text-sm font-medium text-night-300">Resolution</span>
+            <div className="flex rounded-lg border border-night-700 bg-night-950 p-0.5" role="group" aria-label="Resolution">
+              {(["", ...RESOLUTIONS] as const).map((r) => (
+                <button
+                  key={r || "all"}
+                  type="button"
+                  aria-pressed={filters.resolution === r}
+                  onClick={() => update({ resolution: r })}
+                  className={`flex-1 rounded-md px-2 py-1.5 text-sm font-medium transition ${
+                    filters.resolution === r ? "bg-sunset font-semibold text-night-950" : "text-night-400 hover:text-white"
+                  }`}
+                >
+                  {r || "All"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <Combobox
+            label="GPU"
+            options={GPU_MODELS}
+            value={filters.gpu_model}
+            onChange={(gpu_model) => update({ gpu_model })}
+            placeholder="Any GPU — type to search"
+            clearable
           />
-        </div>
-        <div>
-          <span className="mb-1 block text-sm font-medium text-night-300">Resolution</span>
-          <div className="flex rounded-lg border border-night-700 bg-night-950 p-0.5" role="group" aria-label="Resolution">
-            {(["", ...RESOLUTIONS] as const).map((r) => (
-              <button
-                key={r || "all"}
-                type="button"
-                aria-pressed={filters.resolution === r}
-                onClick={() => update({ resolution: r })}
-                className={`flex-1 rounded-md px-2 py-1.5 text-sm font-medium transition ${
-                  filters.resolution === r ? "bg-sunset font-semibold text-night-950" : "text-night-400 hover:text-white"
-                }`}
-              >
-                {r || "All"}
-              </button>
-            ))}
+          <div>
+            <span className="mb-1 block text-sm font-medium text-night-300">FPS</span>
+            <div className="flex rounded-lg border border-night-700 bg-night-950 p-0.5" role="group" aria-label="FPS metric">
+              {METRICS.map((m) => (
+                <button
+                  key={m.value}
+                  type="button"
+                  title={m.title}
+                  aria-pressed={filters.metric === m.value}
+                  onClick={() => update({ metric: m.value })}
+                  className={`flex-1 rounded-md px-2 py-1.5 text-sm font-medium transition ${
+                    filters.metric === m.value ? "bg-sunset font-semibold text-night-950" : "text-night-400 hover:text-white"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-night-300" htmlFor="f-sort">
+              Sort by
+            </label>
+            <Select<SortKey> id="f-sort" value={filters.sort} options={SORT_OPTIONS} onChange={(sort) => update({ sort })} />
           </div>
         </div>
-        <Combobox
-          label="GPU"
-          options={GPU_MODELS}
-          value={filters.gpu_model}
-          onChange={(gpu_model) => update({ gpu_model })}
-          placeholder="Any GPU — type to search"
-          clearable
-        />
-        <div>
-          <span className="mb-1 block text-sm font-medium text-night-300">FPS</span>
-          <div className="flex rounded-lg border border-night-700 bg-night-950 p-0.5" role="group" aria-label="FPS metric">
-            {METRICS.map((m) => (
-              <button
-                key={m.value}
-                type="button"
-                title={m.title}
-                aria-pressed={filters.metric === m.value}
-                onClick={() => update({ metric: m.value })}
-                className={`flex-1 rounded-md px-2 py-1.5 text-sm font-medium transition ${
-                  filters.metric === m.value ? "bg-sunset font-semibold text-night-950" : "text-night-400 hover:text-white"
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
+
+        {/* Animates height via grid rows 0fr <-> 1fr, so no measuring is needed. */}
+        <div
+          inert={!showMore}
+          onTransitionEnd={(e) => {
+            if (e.target === e.currentTarget && e.propertyName === "grid-template-rows") setMoreSettled(showMore);
+          }}
+          className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${
+            showMore ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+          }`}
+        >
+          <div className={`min-h-0 ${showMore && moreSettled ? "" : "overflow-hidden"}`}>
+            <div
+              id="more-filters"
+              className={`mt-4 grid gap-4 border-t border-night-800 pt-4 transition-transform duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.5fr_0.9fr_0.9fr] ${
+                showMore ? "translate-y-0" : "-translate-y-2"
+              }`}
+            >
+              <div className="lg:col-span-2">
+                <Combobox
+                  label="CPU"
+                  options={CPU_MODELS}
+                  value={filters.cpu_model}
+                  onChange={(cpu_model) => update({ cpu_model })}
+                  placeholder="Any CPU — type to search"
+                  clearable
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-night-300" htmlFor="f-ram">
+                  RAM
+                </label>
+                <Select<string>
+                  id="f-ram"
+                  value={filters.ram_gb ? String(filters.ram_gb) : ""}
+                  options={RAM_OPTIONS}
+                  onChange={(v) => update({ ram_gb: v ? (Number(v) as RamSize) : null })}
+                />
+              </div>
+            </div>
           </div>
         </div>
-        <div>
-          <label className="mb-1 block text-sm font-medium text-night-300" htmlFor="f-sort">
-            Sort by
-          </label>
-          <Select<SortKey> id="f-sort" value={filters.sort} options={SORT_OPTIONS} onChange={(sort) => update({ sort })} />
+
+        <div className="mt-2 flex justify-end">
+          <button
+            type="button"
+            aria-expanded={showMore}
+            aria-controls="more-filters"
+            onClick={toggleMore}
+            className="flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-night-400 transition hover:text-white"
+          >
+            {showMore ? "Less" : "More"}
+            {!showMore && hiddenActive > 0 && (
+              <span className="rounded-full bg-sunset px-1.5 text-xs font-semibold text-night-950">{hiddenActive}</span>
+            )}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              className={`size-4 transition-transform ${showMore ? "rotate-180" : ""}`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M6 8l4 4 4-4" />
+            </svg>
+          </button>
         </div>
       </section>
 
@@ -222,7 +322,9 @@ export function Leaderboard() {
                   <td className="px-4 py-3 font-medium text-night-100">{r.gpu_model}</td>
                   <td className="px-4 py-3 text-night-300">{r.port_runtime}</td>
                   <td className="px-4 py-3 text-night-300">{r.resolution}</td>
-                  <td className="px-4 py-3 text-right text-base font-semibold tabular-nums text-white">{fmt(r.stats.medianFps)}</td>
+                  <td className="px-4 py-3 text-right text-base font-semibold tabular-nums text-white">
+                    {fmt(r.stats.medianFps)}
+                  </td>
                   <td className="px-4 py-3 text-right tabular-nums text-night-300">{fmt(r.stats.meanFps, 1)}</td>
                   <td className="px-4 py-3 text-right tabular-nums text-night-300">{fmt(r.stats.meanLow, 1)}</td>
                   <td className="px-4 py-3">

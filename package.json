@@ -17,6 +17,7 @@
     "seed": "npm --prefix functions run seed --",
     "purge:dev": "npm --prefix functions run purge -- dev",
     "purge:fixtures": "npm --prefix functions run purge -- fixture",
+    "rebuild-summaries": "npm --prefix functions run rebuild-summaries --",
     "deploy": "firebase deploy"
   },
   "dependencies": {

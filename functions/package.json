@@ -10,7 +10,8 @@
     "build:watch": "tsc -p tsconfig.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.scripts.json --noEmit",
     "seed": "tsx scripts/seed.ts",
-    "purge": "tsx scripts/purge.ts"
+    "purge": "tsx scripts/purge.ts",
+    "rebuild-summaries": "tsx scripts/rebuild-summaries.ts"
   },
   "dependencies": {
     "firebase-admin": "^14.6.0",

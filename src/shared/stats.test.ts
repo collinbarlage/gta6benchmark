@@ -105,6 +105,24 @@ describe("summaryStats", () => {
     expect(summaryStats(doc, "rendered")).toMatchObject({ meanFps: 60, medianFps: 60, meanLow: 35 });
   });
 
+  it("averages the 1% low over only the samples that reported one", () => {
+    const doc = {
+      port_runtime: "VODKA" as const,
+      gpu_model: "NVIDIA GeForce RTX 4070",
+      resolution: "1440p" as const,
+      sample_count: 3,
+      avg_fps_sum: 150,
+      low_fps_sum: 80,
+      low_sample_count: 2,
+      fps_buckets: { "50": 3 },
+      base_fps_sum: 150,
+      base_low_sum: 80,
+      base_fps_buckets: { "50": 3 },
+    };
+    expect(summaryStats(doc).meanLow).toBe(40);
+    expect(summaryStats({ ...doc, low_fps_sum: 0, base_low_sum: 0, low_sample_count: 0 }).meanLow).toBeNull();
+  });
+
   it("returns nulls for an empty summary", () => {
     const s = summaryStats({
       port_runtime: "XCL",

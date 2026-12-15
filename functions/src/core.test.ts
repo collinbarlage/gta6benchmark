@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { BenchmarkDoc, BenchmarkInput, RateLimitDoc, SummaryDoc } from "../../src/shared/types";
+import { COLLECTIONS, type SummaryCollection } from "../../src/shared/constants";
+import type { BenchmarkDoc, BenchmarkInput, HwSummaryDoc, RateLimitDoc, SummaryDoc } from "../../src/shared/types";
 import { ApiError, deleteMyDataTx, submitBenchmarkTx, type TxStore } from "./core";
 
 /**
@@ -7,8 +8,14 @@ import { ApiError, deleteMyDataTx, submitBenchmarkTx, type TxStore } from "./cor
  * transaction rule, and only commits writes when the callback succeeds.
  */
 class MemoryDb {
+  static keyOf(d: Pick<HwSummaryDoc, "port_runtime" | "gpu_model" | "resolution"> & Partial<HwSummaryDoc>, hw: boolean) {
+    const k = `${d.port_runtime}|${d.gpu_model}|${d.resolution}`;
+    return hw ? `${k}|${d.cpu_model}|${d.ram_gb}` : k;
+  }
+
   benchmarks = new Map<string, BenchmarkDoc>();
   summaries = new Map<string, SummaryDoc>();
+  hwSummaries = new Map<string, HwSummaryDoc>();
   rateLimits = new Map<string, RateLimitDoc>();
 
   async run<T>(fn: (tx: TxStore) => Promise<T>): Promise<T> {
@@ -22,16 +29,18 @@ class MemoryDb {
       wrote = true;
       writes.push(op);
     };
+    const col = (c: SummaryCollection): Map<string, SummaryDoc> =>
+      c === COLLECTIONS.hwSummaries ? this.hwSummaries : this.summaries;
     const tx: TxStore = {
       getBenchmark: async (id) => read(this.benchmarks.get(id) ?? null),
-      getSummary: async (id) => read(this.summaries.get(id) ?? null),
+      getSummary: async (c, id) => read(col(c).get(id) ?? null),
       getRateLimit: async (id) => read(this.rateLimits.get(id) ?? null),
       findBenchmarksByDevice: async (h) =>
         read([...this.benchmarks].filter(([, d]) => d.device_hash === h).map(([id, data]) => ({ id, data }))),
       setBenchmark: (id, d) => write(() => this.benchmarks.set(id, structuredClone(d))),
       deleteBenchmark: (id) => write(() => this.benchmarks.delete(id)),
-      setSummary: (id, d) => write(() => this.summaries.set(id, structuredClone(d))),
-      deleteSummary: (id) => write(() => this.summaries.delete(id)),
+      setSummary: (c, id, d) => write(() => col(c).set(id, structuredClone(d))),
+      deleteSummary: (c, id) => write(() => col(c).delete(id)),
       setRateLimit: (id, d) => write(() => this.rateLimits.set(id, structuredClone(d))),
     };
     const out = await fn(tx);
@@ -40,10 +49,10 @@ class MemoryDb {
   }
 
   /** Recompute every summary from raw rows — the invariant the transactions must maintain. */
-  expectedSummaries() {
+  expectedSummaries(hw = false) {
     const m = new Map<string, Pick<SummaryDoc, "sample_count" | "fps_buckets" | "base_fps_buckets">>();
     for (const b of this.benchmarks.values()) {
-      const id = `${b.port_runtime}|${b.gpu_model}|${b.resolution}`;
+      const id = MemoryDb.keyOf(b, hw);
       const s = m.get(id) ?? { sample_count: 0, fps_buckets: {}, base_fps_buckets: {} };
       s.sample_count++;
       const k = String(Math.round(b.avg_fps));
@@ -54,10 +63,10 @@ class MemoryDb {
     }
     return m;
   }
-  actualSummaries() {
+  actualSummaries(hw = false) {
     const m = new Map<string, Pick<SummaryDoc, "sample_count" | "fps_buckets" | "base_fps_buckets">>();
-    for (const s of this.summaries.values()) {
-      m.set(`${s.port_runtime}|${s.gpu_model}|${s.resolution}`, {
+    for (const s of (hw ? this.hwSummaries : this.summaries).values()) {
+      m.set(MemoryDb.keyOf(s, hw), {
         sample_count: s.sample_count,
         fps_buckets: s.fps_buckets,
         base_fps_buckets: s.base_fps_buckets,
@@ -111,6 +120,15 @@ describe("submitBenchmarkTx", () => {
     expect(db.summaries.get(r.summaryId)).toMatchObject({ sample_count: 1, avg_fps_sum: 75, low_fps_sum: 50, fps_buckets: { "75": 1 } });
   });
 
+  it("stores a missing 1% low as null and keeps it out of the summary's low mean", async () => {
+    const db = new MemoryDb();
+    const r = await submit(db, { avg_fps: 60, one_percent_low: null });
+    expect(db.benchmarks.get(r.benchmarkId)).toMatchObject({ one_percent_low: null, base_one_percent_low: null });
+    expect(db.summaries.get(r.summaryId)).toMatchObject({ sample_count: 1, low_fps_sum: 0, low_sample_count: 0 });
+    const r2 = await submit(db, { avg_fps: 75, one_percent_low: 50 }); // same key: replaces the null-low sample
+    expect(db.summaries.get(r2.summaryId)).toMatchObject({ sample_count: 1, low_fps_sum: 50, low_sample_count: 1 });
+  });
+
   it("moves the sample between summaries when the GPU changes on the same key", async () => {
     const db = new MemoryDb();
     const first = await submit(db, { gpu_model: "NVIDIA GeForce RTX 4070" });
@@ -118,6 +136,17 @@ describe("submitBenchmarkTx", () => {
     expect(first.summaryId).not.toBe(second.summaryId);
     expect(db.summaries.has(first.summaryId)).toBe(false); // emptied -> deleted
     expect(db.summaries.get(second.summaryId)!.sample_count).toBe(1);
+  });
+
+  it("keeps a per-CPU/RAM summary and moves the sample when RAM changes", async () => {
+    const db = new MemoryDb();
+    await submit(db, { ram_gb: 32 });
+    expect([...db.hwSummaries.values()]).toEqual([
+      expect.objectContaining({ cpu_model: base.cpu_model, ram_gb: 32, gpu_model: base.gpu_model, sample_count: 1 }),
+    ]);
+    await submit(db, { ram_gb: 64 });
+    expect([...db.hwSummaries.values()].map((s) => [s.ram_gb, s.sample_count])).toEqual([[64, 1]]);
+    expect([...db.summaries.values()].map((s) => s.sample_count)).toEqual([1]); // per-GPU row unchanged
   });
 
   it("stores rendered (frame-gen removed) FPS on the benchmark and summary", async () => {
@@ -210,6 +239,7 @@ describe("deleteMyDataTx", () => {
     expect(r.deleted).toBe(2);
     expect([...db.benchmarks.values()].map((b) => b.device_hash)).toEqual(["other"]);
     expect(db.actualSummaries()).toEqual(db.expectedSummaries());
+    expect(db.actualSummaries(true)).toEqual(db.expectedSummaries(true));
     // the 4K summary only had my sample -> removed entirely
     expect([...db.summaries.values()].some((s) => s.resolution === "4K")).toBe(false);
   });
@@ -234,6 +264,8 @@ describe("summary invariant under random operations", () => {
   it("summaries always equal a recomputation from raw rows", async () => {
     const db = new MemoryDb();
     const gpus = ["NVIDIA GeForce RTX 4070", "NVIDIA GeForce RTX 4080", "AMD Radeon RX 7800 XT"];
+    const cpus = ["AMD Ryzen 7 7800X3D", "Intel Core i5-13600K"];
+    const rams = [16, 32, 64];
     const res = ["1080p", "1440p", "4K"] as const;
     let seed = 7;
     const rand = (n: number) => (seed = (seed * 16807) % 2147483647) % n;
@@ -247,6 +279,8 @@ describe("summary invariant under random operations", () => {
           db,
           {
             gpu_model: gpus[rand(3)],
+            cpu_model: cpus[rand(2)],
+            ram_gb: rams[rand(3)],
             resolution: res[rand(3)],
             runtime_version: `0.${rand(3)}`,
             avg_fps: 20 + rand(1500) / 10,
@@ -256,6 +290,7 @@ describe("summary invariant under random operations", () => {
         );
       }
       expect(db.actualSummaries()).toEqual(db.expectedSummaries());
+      expect(db.actualSummaries(true)).toEqual(db.expectedSummaries(true));
     }
     for (const s of db.summaries.values()) {
       const rows = [...db.benchmarks.values()].filter(

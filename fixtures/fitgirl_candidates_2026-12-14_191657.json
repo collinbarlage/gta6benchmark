@@ -1,0 +1,128 @@
+{
+  "source_file": "fitgirl_posts_2026-12-14_191657.json",
+  "known_file": "/Users/collin/Documents/gta6benchmark/fixtures/reddit.json",
+  "criteria": "GPU + CPU + system RAM + FPS figure all mentioned in title or body",
+  "count": 6,
+  "posts": [
+    {
+      "id": "1yl1u9o",
+      "title": "Performance on VODKA 0.7.3",
+      "selftext": "Hi! I thought that since most people don't have a NASA pc unlike the top 1% that actually post benchmarks, I thought I'd spread a little bit of hope to all of you who also game on mid range rigs! \n\nI just tried vodka 0.7.3 and got around 20-25fps in the city, and 25-35fps outside of the city. I'm using the series S preset, and yes, I know that I'm using the performance fsr and that the resolution is quite low, but it's honestly not that noticeable.\n\nSpecs:\n\nR5 5600\n\nRX6600\n\n16gb of ddr4 ram",
+      "author": "Jojochuchu",
+      "created_utc": 1797292156,
+      "created_iso": "2026-12-14T23:49:16+00:00",
+      "score": 1,
+      "num_comments": 1,
+      "flair": null,
+      "post_hint": null,
+      "media_url": "https://www.reddit.com/gallery/1yl1u9o",
+      "permalink": "https://www.reddit.com/r/FitGirlRepack/comments/1yl1u9o/",
+      "specs": {
+        "gpu": "RX6600",
+        "cpu": "R5 5600",
+        "ram": "16gb of ddr4 ram",
+        "fps": "20-25fps"
+      }
+    },
+    {
+      "id": "1yl1q1r",
+      "title": "Which GPU for GTA 6 should i use?",
+      "selftext": "Ive got a GTX 970 and an RX 6400 Aero. Both 4 GB, the GTX 970 has about 24% better raw performance but the RX 6400 is newer and more optimised (according to some sources). Should i use vodka or larp on the GTX 970 or should i use Larp-AMD on the RX-6400. Am willing to play at most minimum series s graphics at 1280x720 at around 30FPS. Open to any and all suggestions!\n\nMy pc currently: 256GB NVME (good enough), 16GB DDR4 @ 2666 MHz, i5-10600T",
+      "author": "iMartinvop",
+      "created_utc": 1797291836,
+      "created_iso": "2026-12-14T23:43:56+00:00",
+      "score": 1,
+      "num_comments": 1,
+      "flair": null,
+      "post_hint": null,
+      "media_url": "https://www.reddit.com/r/FitGirlRepack/comments/1yl1q1r/which_gpu_for_gta_6_should_i_use/",
+      "permalink": "https://www.reddit.com/r/FitGirlRepack/comments/1yl1q1r/",
+      "specs": {
+        "gpu": "GTX 970",
+        "cpu": "i5-10600T",
+        "ram": "DDR4",
+        "fps": "30FPS"
+      }
+    },
+    {
+      "id": "1yl1gpz",
+      "title": "GTA VI can i run it ??",
+      "selftext": "Im getting 3fps on the game but in the game menu 40-50fps\n\nMy specs:  \ni5 9600  \nRTX 2070 8GB  \n16 GB ddr4\n\nIm asking help because i saw ppl play on lower builds than mine \n\nThank you!",
+      "author": "Official_UdiYa",
+      "created_utc": 1797291118,
+      "created_iso": "2026-12-14T23:31:58+00:00",
+      "score": 1,
+      "num_comments": 1,
+      "flair": null,
+      "post_hint": null,
+      "media_url": "https://www.reddit.com/r/FitGirlRepack/comments/1yl1gpz/gta_vi_can_i_run_it/",
+      "permalink": "https://www.reddit.com/r/FitGirlRepack/comments/1yl1gpz/",
+      "specs": {
+        "gpu": "RTX 2070",
+        "cpu": "i5 9600",
+        "ram": "ddr4",
+        "fps": "3fps"
+      }
+    },
+    {
+      "id": "1yl15ct",
+      "title": "Will it run GTA VI?",
+      "selftext": "I've seen people playing GTA VI with a 1660, so... will it run with a GTX 1060 6GB?\n\nI also got an I7 12700, 32gb DDR5, M.2 disk \n\nI don't expect to play on good graphics, or good fps (if it lurks around 30, It's okay 4 me)",
+      "author": "Strictly_Paper",
+      "created_utc": 1797290250,
+      "created_iso": "2026-12-14T23:17:30+00:00",
+      "score": 1,
+      "num_comments": 1,
+      "flair": null,
+      "post_hint": null,
+      "media_url": "https://www.reddit.com/r/FitGirlRepack/comments/1yl15ct/will_it_run_gta_vi/",
+      "permalink": "https://www.reddit.com/r/FitGirlRepack/comments/1yl15ct/",
+      "specs": {
+        "gpu": "GTX 1060",
+        "cpu": "I7 12700",
+        "ram": "DDR5",
+        "fps": "fps (if it lurks around 30"
+      }
+    },
+    {
+      "id": "1yl0zel",
+      "title": "VODKA, Laptop RTX4050 performance",
+      "selftext": "im surprised i managed to run it on my laptop, just few hours earlier i was wondering if its ever gonna work, and then… i found out about nvidia profile that needs to be applied, in best case scenario i had \\~40fps native on  vodka 0.7.2 and roughly 92fps with 3x fg which was surprisingly super smooth as fg never used to work for me in any games, for my fellow people that struggle with fps and havent applied nvidia profile yet do this:\n\nAmericas launcher - (im not sure if its the same for every port) in ur port click “runtime” and there right on the top ur gonna see “nvidia” or something like that, click it and hit apply, ur fps should be way better now and u should be able to achieve playable fps with fg (on laptop)\n\nspecs:  \nRTX 4050 6GB mobile   \ni5 13420H  \n16GB RAM\n\nModel:  \nMSI Katana 17 B13VEK\n\nthat was just my feedback and hopefully i brought a little help to someone, feel free to ask questions and ill try to help\n\nenjoy;)",
+      "author": "Life_Fix189",
+      "created_utc": 1797289788,
+      "created_iso": "2026-12-14T23:09:48+00:00",
+      "score": 1,
+      "num_comments": 1,
+      "flair": null,
+      "post_hint": "image",
+      "media_url": "https://i.redd.it/vx2opaeaxl7i1.png",
+      "permalink": "https://www.reddit.com/r/FitGirlRepack/comments/1yl0zel/",
+      "specs": {
+        "gpu": "RTX4050",
+        "cpu": "i5 13420H",
+        "ram": "16GB RAM",
+        "fps": "40fps"
+      }
+    },
+    {
+      "id": "1yl0vdj",
+      "title": "Fun in Vice Beach!",
+      "selftext": "Vodka 0.7.3\n\nASUS ROG Strix G16\n\nRyzen 9 8940HX\n\nRTX 5070 Ti (12GB)\n\n32GB Lexar DDR5 RAM\n\nPerformance Mode in Armourt Crate, native resolution 1920x1200, DLSS, FG x2. Steady qt 60FPS.\n\nOccasional stutters but I don't mind\n\nReally enjoying it (I'm in Chapter 3 now)",
+      "author": "mpprod77",
+      "created_utc": 1797289493,
+      "created_iso": "2026-12-14T23:04:53+00:00",
+      "score": 1,
+      "num_comments": 1,
+      "flair": null,
+      "post_hint": "hosted:video",
+      "media_url": "https://v.redd.it/y3pw6ncewl7i1",
+      "permalink": "https://www.reddit.com/r/FitGirlRepack/comments/1yl0vdj/",
+      "specs": {
+        "gpu": "RTX 5070",
+        "cpu": "Ryzen",
+        "ram": "DDR5",
+        "fps": "60FPS"
+      }
+    }
+  ]
+}

@@ -57,6 +57,10 @@ describe("validateBenchmarkInput", () => {
     ["resolution", "8K"],
     ["ram_gb", 3],
     ["ram_gb", 16.5],
+    ["ram_gb", 17], // not a real installed total
+    ["ram_gb", 30],
+    ["ram_gb", 1024],
+    ["ram_gb", "32"],
     ["avg_fps", 0],
     ["avg_fps", 1001],
     ["one_percent_low", 99], // higher than avg
@@ -65,6 +69,26 @@ describe("validateBenchmarkInput", () => {
     ["runtime_version", ""],
   ])("rejects bad %s = %j", (field, value) => {
     expect(validateBenchmarkInput({ ...valid, [field]: value }).ok).toBe(false);
+  });
+
+  it.each([4, 16, 24, 48, 96, 512])("accepts real RAM size %i GB", (ram_gb) => {
+    expect(validateBenchmarkInput({ ...valid, ram_gb }).ok).toBe(true);
+  });
+
+  it("requires a 1% low by default (submit page and API)", () => {
+    expect(validateBenchmarkInput({ ...valid, one_percent_low: null }).ok).toBe(false);
+    const { one_percent_low: _, ...noLow } = valid;
+    expect(validateBenchmarkInput(noLow).ok).toBe(false);
+  });
+
+  it("accepts a missing 1% low as null for imported data", () => {
+    const r = validateBenchmarkInput({ ...valid, one_percent_low: null }, { allowMissingLow: true });
+    expect(r.ok && r.value.one_percent_low).toBeNull();
+    const { one_percent_low: _, ...noLow } = valid;
+    const r2 = validateBenchmarkInput(noLow, { allowMissingLow: true });
+    expect(r2.ok && r2.value.one_percent_low).toBeNull();
+    // A value that is present must still be valid.
+    expect(validateBenchmarkInput({ ...valid, one_percent_low: 99 }, { allowMissingLow: true }).ok).toBe(false);
   });
 
   it("rejects non-objects", () => {

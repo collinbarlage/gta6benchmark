@@ -14,8 +14,10 @@ import {
   LIMITS,
   PORT_RUNTIMES,
   PRESETS,
+  RAM_SIZES,
   RESOLUTIONS,
   UPSCALERS,
+  isRamSize,
   knownVersionsFor,
   type FrameGenMultiplier,
   type Launcher,
@@ -48,6 +50,8 @@ interface FormState {
 
 const HW_KEY = "gta6bench_last_hardware";
 
+const RAM_OPTIONS = RAM_SIZES.map((n) => ({ value: String(n), label: `${n} GB` }));
+
 /** Select value for the "type it yourself" escape hatch; never submitted. */
 const OTHER_VERSION = "__other__";
 
@@ -64,7 +68,8 @@ function initialState(): FormState {
     launcher: "",
     gpu_model: GPU_MODELS.includes(hw.gpu_model ?? "") ? hw.gpu_model! : "",
     cpu_model: CPU_MODELS.includes(hw.cpu_model ?? "") ? hw.cpu_model! : "",
-    ram_gb: hw.ram_gb ?? "32",
+    // Older saves could hold any number; only keep it if it's still a real RAM size.
+    ram_gb: isRamSize(Number(hw.ram_gb)) ? hw.ram_gb! : "32",
     resolution: "1440p",
     upscaling: "Native",
     frame_gen: false,
@@ -215,18 +220,8 @@ export function Submit() {
           <div className="sm:col-span-2">
             <Combobox label="GPU" options={GPU_MODELS} value={form.gpu_model} onChange={(v) => set("gpu_model", v)} placeholder="Type to search, e.g. 4070 ti" required />
           </div>
-          <Field label="RAM (GB)" htmlFor="ram_gb" required>
-            <input
-              id="ram_gb"
-              className="input"
-              type="number"
-              inputMode="numeric"
-              min={LIMITS.ramMin}
-              max={LIMITS.ramMax}
-              step={1}
-              value={form.ram_gb}
-              onChange={(e) => set("ram_gb", e.target.value)}
-            />
+          <Field label="RAM" htmlFor="ram_gb" required>
+            <Select<string> id="ram_gb" value={form.ram_gb} options={RAM_OPTIONS} onChange={(v) => set("ram_gb", v)} />
           </Field>
           <div className="sm:col-span-3">
             <Combobox label="CPU" options={CPU_MODELS} value={form.cpu_model} onChange={(v) => set("cpu_model", v)} placeholder="Type to search, e.g. 7800x3d" required />

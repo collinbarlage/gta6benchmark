@@ -97,9 +97,11 @@ for r in data["rows"]:
     res = RES.get(r["resolution"] or "")
     if res is None:
         skips["no usable resolution"] += 1; continue
+    if r["upscaling"] and r["upscaling"] not in UPS:
+        skips["upscaler not in list (e.g. TAAU)"] += 1; continue
 
-    # FPS: stated average, else the midpoint of the stated range. 1% low: stated, else the
-    # bottom of the stated range. A single figure with no low is too thin to chart.
+    # FPS: stated average, else the midpoint of the stated range (a single figure is its own
+    # midpoint). 1% low: stated, else the bottom of the stated range, else null (shown as "—").
     lo_r, hi_r = r["fps_min"], r["fps_max"]
     avg = r["avg_fps"]
     if avg is None and lo_r is not None and hi_r is not None:
@@ -107,8 +109,8 @@ for r in data["rows"]:
     low = r["one_percent_low"]
     if low is None and lo_r is not None and avg is not None and lo_r < avg:
         low = lo_r
-    if avg is None or low is None:
-        skips["no 1% low or range"] += 1; continue
+    if avg is None:
+        skips["no average (open-ended like '35+', or no figure)"] += 1; continue
 
     # Frame gen was on but we can't tell whether the figure is real or generated frames.
     if re.search(r"(?i)unclear (whether|if)|poster didn't say", r["caveats"] or ""):
@@ -144,9 +146,9 @@ for r in data["rows"]:
     if fg:
         row["frame_gen_multiplier"] = mult
     row.update({
-        "preset": r["preset"] or "Custom",
+        "preset": r["preset"] if r["preset"] in ("Series S", "Series X") else "Custom",
         "avg_fps": round(avg, 1),
-        "one_percent_low": round(low, 1),
+        "one_percent_low": round(low, 1) if low is not None else None,
         "source_url": url,
     })
     # Same post, layer, version and resolution would overwrite each other on seed.

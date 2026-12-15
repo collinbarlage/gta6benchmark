@@ -23,7 +23,8 @@ async function main() {
 
   // Validate everything before touching the database.
   const parsed = rows.map((row, i) => {
-    const r = validateBenchmarkInput(row);
+    // Imported data may lack a 1% low; user submissions (the API) still require one.
+    const r = validateBenchmarkInput(row, { allowMissingLow: true });
     if (!r.ok) throw new Error(`Row ${i}: ${r.errors.join(" ")}`);
     const token = typeof row.device_token === "string" ? row.device_token : `fixture-device-${i}`;
     return { input: r.value, deviceHash: `fixture-${createHash("sha256").update(token).digest("hex").slice(0, 40)}` };

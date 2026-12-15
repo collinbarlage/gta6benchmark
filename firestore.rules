@@ -12,6 +12,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Same rows split by CPU and RAM, for the leaderboard's CPU/RAM filters.
+    match /hw_summaries/{summaryId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     // Per-IP rate-limit counters (TTL on expires_at).
     match /rate_limits/{id} {
       allow read, write: if false;

@@ -2,13 +2,15 @@
 // TxStore interface so it can be unit-tested without Firestore.
 
 import {
+  COLLECTIONS,
   DELETE_RATE_LIMIT_MAX,
   IP_HASH_RETENTION_DAYS,
   RATE_LIMIT_MAX,
   RATE_LIMIT_WINDOW_MS,
+  type SummaryCollection,
 } from "../../src/shared/constants";
 import { addSample, emptySummary, nextRateLimit, removeSample, renderedFps } from "../../src/shared/aggregate";
-import { benchmarkDocId, summaryDocId } from "../../src/shared/ids";
+import { benchmarkDocId, hwSummaryDocId, summaryDocId } from "../../src/shared/ids";
 import type {
   BenchmarkDoc,
   BenchmarkInput,
@@ -19,13 +21,13 @@ import type {
 
 export interface TxStore {
   getBenchmark(id: string): Promise<BenchmarkDoc | null>;
-  getSummary(id: string): Promise<SummaryDoc | null>;
+  getSummary(collection: SummaryCollection, id: string): Promise<SummaryDoc | null>;
   getRateLimit(id: string): Promise<RateLimitDoc | null>;
   findBenchmarksByDevice(deviceHash: string): Promise<Array<{ id: string; data: BenchmarkDoc }>>;
   setBenchmark(id: string, doc: BenchmarkDoc): void;
   deleteBenchmark(id: string): void;
-  setSummary(id: string, doc: SummaryDoc): void;
-  deleteSummary(id: string): void;
+  setSummary(collection: SummaryCollection, id: string, doc: SummaryDoc): void;
+  deleteSummary(collection: SummaryCollection, id: string): void;
   setRateLimit(id: string, doc: RateLimitDoc): void;
 }
 
@@ -43,8 +45,56 @@ export class ApiError extends Error {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const summaryIdFor = (b: Pick<BenchmarkInput, "port_runtime" | "gpu_model" | "resolution">) =>
-  summaryDocId(b.port_runtime, b.gpu_model, b.resolution);
+type SummaryRef = { collection: SummaryCollection; id: string; empty: () => SummaryDoc };
+type SummaryKeyFields = Pick<BenchmarkInput, "port_runtime" | "gpu_model" | "cpu_model" | "ram_gb" | "resolution">;
+
+const summaryIdFor = (b: SummaryKeyFields) => summaryDocId(b.port_runtime, b.gpu_model, b.resolution);
+
+/** Every summary doc a benchmark counts toward: the per-GPU row and the per-GPU+CPU+RAM row. */
+function summaryRefsFor(b: SummaryKeyFields): SummaryRef[] {
+  return [
+    { collection: COLLECTIONS.summaries, id: summaryIdFor(b), empty: () => emptySummary(b) },
+    {
+      collection: COLLECTIONS.hwSummaries,
+      id: hwSummaryDocId(b.port_runtime, b.gpu_model, b.cpu_model, b.ram_gb, b.resolution),
+      empty: () => ({ ...emptySummary(b), cpu_model: b.cpu_model, ram_gb: b.ram_gb }),
+    },
+  ];
+}
+
+/**
+ * Summary docs touched by one transaction, keyed by collection + id. Read every ref first
+ * (`load`), then apply sample changes, then `flush` writes (deleting docs that hit zero).
+ */
+class SummaryBatch {
+  private docs = new Map<string, { ref: SummaryRef; doc: SummaryDoc | null }>();
+  private key = (r: SummaryRef) => `${r.collection}/${r.id}`;
+
+  async load(tx: TxStore, refs: SummaryRef[]) {
+    for (const ref of refs) {
+      const k = this.key(ref);
+      if (!this.docs.has(k)) this.docs.set(k, { ref, doc: await tx.getSummary(ref.collection, ref.id) });
+    }
+  }
+  add(refs: SummaryRef[], sample: BenchmarkInput) {
+    for (const ref of refs) {
+      const e = this.docs.get(this.key(ref))!;
+      e.doc = addSample(e.doc ?? ref.empty(), sample);
+    }
+  }
+  remove(refs: SummaryRef[], sample: BenchmarkInput) {
+    for (const ref of refs) {
+      const e = this.docs.get(this.key(ref))!;
+      if (e.doc) e.doc = removeSample(e.doc, sample);
+    }
+  }
+  flush(tx: TxStore) {
+    for (const { ref, doc } of this.docs.values()) {
+      if (doc) tx.setSummary(ref.collection, ref.id, doc);
+      else tx.deleteSummary(ref.collection, ref.id);
+    }
+  }
+}
 
 export interface SubmitParams {
   input: BenchmarkInput;
@@ -68,7 +118,7 @@ export async function submitBenchmarkTx(tx: TxStore, p: SubmitParams): Promise<S
   const { input, deviceHash, ipHash, now } = p;
   const baseId = benchmarkDocId(deviceHash, input.port_runtime, input.runtime_version, input.resolution);
   const benchmarkId = p.uniqueSuffix ? `${baseId}_${p.uniqueSuffix}` : baseId;
-  const newSummaryId = summaryIdFor(input);
+  const newRefs = summaryRefsFor(input);
 
   // ---- reads (all reads must happen before any write in a Firestore transaction) ----
   const rateLimitId = ipHash && !p.skipRateLimit ? ipHash : null;
@@ -80,21 +130,14 @@ export async function submitBenchmarkTx(tx: TxStore, p: SubmitParams): Promise<S
   }
 
   const existing = await tx.getBenchmark(benchmarkId);
-  const oldSummaryId = existing ? summaryIdFor(existing) : null;
+  const oldRefs = existing ? summaryRefsFor(existing) : [];
 
-  const summaries = new Map<string, SummaryDoc | null>();
-  summaries.set(newSummaryId, await tx.getSummary(newSummaryId));
-  if (oldSummaryId && oldSummaryId !== newSummaryId) {
-    summaries.set(oldSummaryId, await tx.getSummary(oldSummaryId));
-  }
+  const summaries = new SummaryBatch();
+  await summaries.load(tx, [...newRefs, ...oldRefs]);
 
   // ---- compute ----
-  if (existing && oldSummaryId) {
-    const old = summaries.get(oldSummaryId);
-    if (old) summaries.set(oldSummaryId, removeSample(old, existing));
-  }
-  const target = summaries.get(newSummaryId) ?? emptySummary(input);
-  summaries.set(newSummaryId, addSample(target, input));
+  if (existing) summaries.remove(oldRefs, existing);
+  summaries.add(newRefs, input);
 
   const base = renderedFps(input);
   const doc: BenchmarkDoc = {
@@ -111,12 +154,9 @@ export async function submitBenchmarkTx(tx: TxStore, p: SubmitParams): Promise<S
   // ---- writes ----
   if (rateLimitId && rate) tx.setRateLimit(rateLimitId, rate.doc);
   tx.setBenchmark(benchmarkId, doc);
-  for (const [id, s] of summaries) {
-    if (s) tx.setSummary(id, s);
-    else tx.deleteSummary(id);
-  }
+  summaries.flush(tx);
 
-  return { benchmarkId, summaryId: newSummaryId, updated: existing !== null };
+  return { benchmarkId, summaryId: newRefs[0].id, updated: existing !== null };
 }
 
 export interface DeleteParams {
@@ -147,22 +187,11 @@ export async function removeRowsTx(
   tx: TxStore,
   rows: Array<{ id: string; data: BenchmarkDoc }>,
 ): Promise<{ deleted: number }> {
-  const summaries = new Map<string, SummaryDoc | null>();
-  for (const { data } of rows) {
-    const id = summaryIdFor(data);
-    if (!summaries.has(id)) summaries.set(id, await tx.getSummary(id));
-  }
-
-  for (const { data } of rows) {
-    const id = summaryIdFor(data);
-    const s = summaries.get(id);
-    if (s) summaries.set(id, removeSample(s, data));
-  }
+  const summaries = new SummaryBatch();
+  for (const { data } of rows) await summaries.load(tx, summaryRefsFor(data));
+  for (const { data } of rows) summaries.remove(summaryRefsFor(data), data);
 
   for (const { id } of rows) tx.deleteBenchmark(id);
-  for (const [id, s] of summaries) {
-    if (s) tx.setSummary(id, s);
-    else tx.deleteSummary(id);
-  }
+  summaries.flush(tx);
   return { deleted: rows.length };
 }

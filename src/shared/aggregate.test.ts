@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addSample, emptySummary, fpsBucketKey, nextRateLimit, removeSample, renderedFps, type Sample } from "./aggregate";
+import { addSample, emptySummary, fpsBucketKey, mergeSummaries, nextRateLimit, removeSample, renderedFps, type Sample } from "./aggregate";
 import { benchmarkDocId, sanitizeIdPart, summaryDocId } from "./ids";
 
 const key = { port_runtime: "VODKA" as const, gpu_model: "NVIDIA GeForce RTX 4070", resolution: "1440p" as const };
@@ -99,6 +99,23 @@ describe("addSample / removeSample", () => {
     expect(s.base_low_sum).toBe(30);
   });
 
+  it("leaves samples without a 1% low out of the low sums and count", () => {
+    const noLow: Sample = { ...native(50, 0), one_percent_low: null };
+    expect(renderedFps({ ...fg(120, 0, 2), one_percent_low: null })).toEqual({ fps: 60, low: null });
+    let s = addSample(emptySummary(key), native(60, 40));
+    s = addSample(s, noLow);
+    expect(s).toMatchObject({ sample_count: 2, avg_fps_sum: 110, low_fps_sum: 40, low_sample_count: 1, base_low_sum: 40 });
+    s = removeSample(s, noLow)!;
+    expect(s).toMatchObject({ sample_count: 1, low_fps_sum: 40, low_sample_count: 1 });
+  });
+
+  it("counts every sample as having a low on summaries written before low_sample_count", () => {
+    const legacy = { ...addSample(emptySummary(key), native(60, 40)) };
+    delete legacy.low_sample_count;
+    expect(addSample(legacy, native(70, 50)).low_sample_count).toBe(2);
+    expect(addSample(legacy, { ...native(70, 0), one_percent_low: null }).low_sample_count).toBe(1);
+  });
+
   it("buckets by Math.round", () => {
     expect(fpsBucketKey(59.5)).toBe("60");
     expect(fpsBucketKey(59.49)).toBe("59");
@@ -140,5 +157,16 @@ describe("nextRateLimit", () => {
     expect(r.allowed).toBe(true);
     expect(r.doc.count).toBe(1);
     expect(r.doc.expires_at.getTime()).toBe(at(2 * HOUR).getTime());
+  });
+});
+
+describe("mergeSummaries", () => {
+  it("equals one summary built from both sets of samples", () => {
+    const a = [native(60, 40), fg(120, 80, 2)];
+    const b = [native(61, 45), { ...native(90, 0), one_percent_low: null }];
+    const build = (xs: Sample[]) => xs.reduce((s, x) => addSample(s, x), emptySummary(key));
+    const merged = mergeSummaries(build(a), build(b));
+    const all = build([...a, ...b]);
+    expect(merged).toEqual(all);
   });
 });

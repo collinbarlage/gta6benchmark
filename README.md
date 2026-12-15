@@ -11,9 +11,9 @@ Strictly hardware telemetry: this project does not host, link to or reference ga
 src/shared/        Types, enums, hardware lists, validation, histogram stats, aggregate math (used by web + functions)
 src/               React app (pages/, components/, lib/)
 functions/src/     submitBenchmark, deleteMyData, scrubIpHashes (+ core transaction logic and tests)
-functions/scripts/ seed / purge admin scripts
+functions/scripts/ seed / purge / rebuild-summaries admin scripts
 fixtures/          sample fixture data for `npm run seed`
-firestore.rules    benchmarks + rate_limits private, summaries public read-only
+firestore.rules    benchmarks + rate_limits private, summaries + hw_summaries public read-only
 firebase.json      Hosting (SPA + /api/* rewrites + security headers), Functions, emulator config
 ```
 
@@ -23,6 +23,7 @@ firebase.json      Hosting (SPA + /api/* rewrites + security headers), Functions
 |---|---|---|
 | `benchmarks` | private (Admin SDK only) | `{device_hash}_{port_runtime}_{runtime_version}_{resolution}` |
 | `summaries` | public read, no client writes | `{port_runtime}_{gpu}_{resolution}` |
+| `hw_summaries` | public read, no client writes | `{port_runtime}_{gpu}_{cpu}_{ram_gb}gb_{resolution}` |
 | `rate_limits` | private, TTL on `expires_at` | `{ip_hash}` (and `{ip_hash}_delete` for erasure calls) |
 
 `POST /api/submitBenchmark` runs these steps in order:
@@ -34,6 +35,8 @@ firebase.json      Hosting (SPA + /api/* rewrites + security headers), Functions
    - upserts the benchmark
    - removes the old score from its summary if this is a replacement (including the case where the GPU changed)
    - adds the new score to `sample_count`, `avg_fps_sum`, `low_fps_sum` and `fps_buckets`, plus the rendered-FPS versions `base_fps_sum`, `base_low_sum` and `base_fps_buckets`
+
+Every step that touches `summaries` does the same to `hw_summaries`, which holds the same aggregates split by CPU and RAM. The leaderboard reads `summaries` by default and switches to `hw_summaries` only when the **More** filters (CPU / RAM) are set, merging those docs back into one row per layer + GPU + resolution.
 
 A summary that drops to 0 samples is deleted.
 
@@ -118,6 +121,13 @@ npm run seed -- ../fixtures/sample.json   # path is relative to functions/
 ```bash
 npm run purge:fixtures                    # remove every fixture row
 ```
+If summaries ever drift from the raw benchmarks, or a new summary collection is added (as `hw_summaries` was), rebuild both from scratch:
+
+```bash
+npm run rebuild-summaries              # dry run: prints counts
+npm run rebuild-summaries -- --write   # replace summaries + hw_summaries
+```
+
 Seeding uses the same transaction code as `submitBenchmark`, so summaries stay consistent. Rows are tagged `source: "fixture"` and have a `fixture-…` device hash. The seed and purge scripts use Application Default Credentials (`gcloud auth application-default login` or `GOOGLE_APPLICATION_CREDENTIALS`). They print which project they are about to write to.
 
 ### Tests and checks
@@ -210,7 +220,7 @@ Someone can call the function directly (via `gta6-benchmark.web.app/api/...` or 
 ---
 
 ## Cost notes
-- Leaderboard queries use only equality filters on `summaries` (no composite indexes). They default to 1440p, return at most 300 docs, and are cached in memory for 5 minutes.
+- Leaderboard queries use only equality filters on `summaries` (no composite indexes). They default to 1440p, return at most 300 docs, and are cached in memory for 5 minutes. CPU/RAM-filtered queries read `hw_summaries` instead (up to 1000 docs before merging).
 - The web app uses `firebase/firestore/lite` (REST, no realtime listeners).
-- Each submission costs roughly 3–4 reads and 3–4 writes.
+- Each submission costs roughly 4–6 reads and 4–6 writes (one `summaries` and one `hw_summaries` doc, two of each when a replacement moves the score).
 - Functions use 256 MiB, have `minInstances` 0, and `maxInstances: 5`.

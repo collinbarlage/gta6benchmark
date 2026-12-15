@@ -20,3 +20,19 @@ export function benchmarkDocId(
 export function summaryDocId(portRuntime: PortRuntime, gpuModel: string, resolution: Resolution): string {
   return [sanitizeIdPart(portRuntime), sanitizeIdPart(gpuModel), sanitizeIdPart(resolution)].join("_");
 }
+
+export function hwSummaryDocId(
+  portRuntime: PortRuntime,
+  gpuModel: string,
+  cpuModel: string,
+  ramGb: number,
+  resolution: Resolution,
+): string {
+  return [
+    sanitizeIdPart(portRuntime),
+    sanitizeIdPart(gpuModel),
+    sanitizeIdPart(cpuModel),
+    `${ramGb}gb`,
+    sanitizeIdPart(resolution),
+  ].join("_");
+}

@@ -4,8 +4,10 @@ import {
   LIMITS,
   PORT_RUNTIMES,
   PRESETS,
+  RAM_SIZES,
   RESOLUTIONS,
   UPSCALERS,
+  isRamSize,
 } from "./constants";
 import { CPU_SET, GPU_SET } from "./hardware";
 import type { BenchmarkInput } from "./types";
@@ -30,7 +32,15 @@ function oneOf<T extends string>(list: readonly T[], v: unknown): v is T {
 /** Round to 1 decimal place so stored values stay tidy. */
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-export function validateBenchmarkInput(raw: unknown): ValidationResult<BenchmarkInput> {
+export interface ValidateOptions {
+  /**
+   * Accept a missing/null one_percent_low. Off for user submissions (the submit page and API
+   * require it); on for imported data such as fixtures, where many sources only give an average.
+   */
+  allowMissingLow?: boolean;
+}
+
+export function validateBenchmarkInput(raw: unknown, opts: ValidateOptions = {}): ValidationResult<BenchmarkInput> {
   const errors: string[] = [];
   if (typeof raw !== "object" || raw === null) return { ok: false, errors: ["Body must be a JSON object."] };
   const r = raw as Record<string, unknown>;
@@ -60,13 +70,14 @@ export function validateBenchmarkInput(raw: unknown): ValidationResult<Benchmark
 
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : NaN);
   const ram = num(r.ram_gb);
-  if (!Number.isInteger(ram) || ram < LIMITS.ramMin || ram > LIMITS.ramMax) {
-    errors.push(`ram_gb must be a whole number between ${LIMITS.ramMin} and ${LIMITS.ramMax}.`);
-  }
+  if (!isRamSize(ram)) errors.push(`ram_gb must be one of ${RAM_SIZES.join(", ")} (installed GB).`);
   const avg = num(r.avg_fps);
+  const lowMissing = r.one_percent_low === null || r.one_percent_low === undefined;
   const low = num(r.one_percent_low);
   if (!(avg >= LIMITS.fpsMin && avg <= LIMITS.fpsMax)) errors.push(`avg_fps must be between ${LIMITS.fpsMin} and ${LIMITS.fpsMax}.`);
-  if (!(low >= LIMITS.fpsMin && low <= LIMITS.fpsMax)) {
+  if (lowMissing && opts.allowMissingLow) {
+    // fine: stored as null
+  } else if (!(low >= LIMITS.fpsMin && low <= LIMITS.fpsMax)) {
     errors.push(`one_percent_low must be between ${LIMITS.fpsMin} and ${LIMITS.fpsMax}.`);
   } else if (low > avg) {
     errors.push("one_percent_low cannot be higher than avg_fps.");
@@ -90,7 +101,7 @@ export function validateBenchmarkInput(raw: unknown): ValidationResult<Benchmark
       frame_gen_multiplier: r.frame_gen === true ? (multiplier as BenchmarkInput["frame_gen_multiplier"]) : null,
       preset: r.preset as BenchmarkInput["preset"],
       avg_fps: round1(avg),
-      one_percent_low: round1(low),
+      one_percent_low: lowMissing && opts.allowMissingLow ? null : round1(low),
     },
   };
 }

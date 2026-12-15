@@ -74,9 +74,19 @@ export type Preset = (typeof PRESETS)[number];
 export const FRAME_GEN_MULTIPLIERS = [2, 3, 4] as const;
 export type FrameGenMultiplier = (typeof FRAME_GEN_MULTIPLIERS)[number];
 
+/**
+ * Installed RAM totals (GB) we accept. Real systems only come in combinations of standard
+ * module sizes (4/8/16/24/32/48/64 GB sticks, plus soldered laptop/handheld memory), so odd
+ * totals like 17 or 30 are typos or "usable memory" readings. Ascending; append if a new size ships.
+ */
+export const RAM_SIZES = [4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 56, 64, 72, 80, 96, 112, 128, 160, 192, 256, 384, 512] as const;
+export type RamSize = (typeof RAM_SIZES)[number];
+
+export function isRamSize(n: unknown): n is RamSize {
+  return (RAM_SIZES as readonly unknown[]).includes(n);
+}
+
 export const LIMITS = {
-  ramMin: 4,
-  ramMax: 512,
   fpsMin: 1,
   fpsMax: 1000,
   runtimeVersionMaxLength: 32,
@@ -101,5 +111,9 @@ export const DEV_MODE_HEADER = "x-gta6bench-dev";
 export const COLLECTIONS = {
   benchmarks: "benchmarks",
   summaries: "summaries",
+  /** Same aggregates as `summaries`, also split by CPU and RAM. Read only when the leaderboard filters on those. */
+  hwSummaries: "hw_summaries",
   rateLimits: "rate_limits",
 } as const;
+
+export type SummaryCollection = typeof COLLECTIONS.summaries | typeof COLLECTIONS.hwSummaries;

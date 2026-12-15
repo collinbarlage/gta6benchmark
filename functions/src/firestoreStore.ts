@@ -13,15 +13,14 @@ function plain<T>(data: FirebaseFirestore.DocumentData | undefined): T | null {
 
 export function txStore(db: Firestore, t: Transaction): TxStore {
   const benchmarks = db.collection(COLLECTIONS.benchmarks);
-  const summaries = db.collection(COLLECTIONS.summaries);
   const rateLimits = db.collection(COLLECTIONS.rateLimits);
 
   return {
     async getBenchmark(id) {
       return plain<BenchmarkDoc>((await t.get(benchmarks.doc(id))).data());
     },
-    async getSummary(id) {
-      return plain<SummaryDoc>((await t.get(summaries.doc(id))).data());
+    async getSummary(collection, id) {
+      return plain<SummaryDoc>((await t.get(db.collection(collection).doc(id))).data());
     },
     async getRateLimit(id) {
       return plain<RateLimitDoc>((await t.get(rateLimits.doc(id))).data());
@@ -36,11 +35,11 @@ export function txStore(db: Firestore, t: Transaction): TxStore {
     deleteBenchmark(id) {
       t.delete(benchmarks.doc(id));
     },
-    setSummary(id, doc) {
-      t.set(summaries.doc(id), doc);
+    setSummary(collection, id, doc) {
+      t.set(db.collection(collection).doc(id), doc);
     },
-    deleteSummary(id) {
-      t.delete(summaries.doc(id));
+    deleteSummary(collection, id) {
+      t.delete(db.collection(collection).doc(id));
     },
     setRateLimit(id, doc) {
       t.set(rateLimits.doc(id), doc);

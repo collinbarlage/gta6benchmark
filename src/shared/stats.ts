@@ -55,6 +55,8 @@ export type FpsMetric = "displayed" | "rendered";
 
 export function summaryStats(s: SummaryDoc, metric: FpsMetric = "displayed"): SummaryStats {
   const n = s.sample_count;
+  // Only samples that reported a 1% low count toward its mean; older docs lack the field (all did).
+  const lowN = s.low_sample_count ?? n;
   const rendered = metric === "rendered";
   const fpsSum = rendered ? (s.base_fps_sum ?? 0) : s.avg_fps_sum;
   const lowSum = rendered ? (s.base_low_sum ?? 0) : s.low_fps_sum;
@@ -63,7 +65,7 @@ export function summaryStats(s: SummaryDoc, metric: FpsMetric = "displayed"): Su
     samples: n,
     meanFps: n > 0 ? fpsSum / n : null,
     medianFps: medianFromBuckets(buckets),
-    meanLow: n > 0 ? lowSum / n : null,
+    meanLow: lowN > 0 ? lowSum / lowN : null,
     p10: percentileFromBuckets(buckets, 10),
     p90: percentileFromBuckets(buckets, 90),
   };

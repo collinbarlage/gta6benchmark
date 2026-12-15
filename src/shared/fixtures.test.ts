@@ -17,7 +17,7 @@ describe.each(FIXTURES)("fixtures/%s", (name) => {
 
   it("passes the submit validator on every row", () => {
     const failures = rows.flatMap((row, i) => {
-      const r = validateBenchmarkInput(row);
+      const r = validateBenchmarkInput(row, { allowMissingLow: true }); // same options as `npm run seed`
       return r.ok ? [] : [`row ${i} (${String(row.device_token)}): ${r.errors.join(" ")}`];
     });
     expect(failures).toEqual([]);
