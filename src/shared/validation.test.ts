@@ -71,8 +71,12 @@ describe("validateBenchmarkInput", () => {
     expect(validateBenchmarkInput({ ...valid, [field]: value }).ok).toBe(false);
   });
 
-  it.each([4, 16, 24, 48, 96, 512])("accepts real RAM size %i GB", (ram_gb) => {
+  it.each([8, 16, 32, 64, 128])("accepts RAM size %i GB", (ram_gb) => {
     expect(validateBenchmarkInput({ ...valid, ram_gb }).ok).toBe(true);
+  });
+
+  it.each([4, 24, 48, 96, 256])("rejects RAM size %i GB outside the list", (ram_gb) => {
+    expect(validateBenchmarkInput({ ...valid, ram_gb }).ok).toBe(false);
   });
 
   it("requires a 1% low by default (submit page and API)", () => {

@@ -17,6 +17,7 @@ CPUS = set(re.findall(r'"([^"]+)"', cpu_block))
 
 RES = {"1080p": "1080p", "1440p": "1440p", "4K": "4K",
        "3440x1440": "1440p", "5120x1440": "1440p", "5120x2160": "4K", "3840x1080": "1080p"}
+RAM_SIZES = {8, 16, 32, 64, 128}  # keep in step with RAM_SIZES in src/shared/constants.ts
 UPS = {"DLSS": "DLSS", "FSR": "FSR", "Native": "Native", "DLAA": "Native", "XeSS": "XeSS"}
 
 def runtime(name, version):
@@ -125,6 +126,9 @@ for r in data["rows"]:
     if c is None: unmatched["CPU: " + r["cpu_model"]] += 1
     if g is None or c is None:
         skips["hardware not in list"] += 1; continue
+
+    if r["ram_gb"] not in RAM_SIZES:
+        skips["RAM size not in list"] += 1; continue
 
     fg = bool(r["frame_gen"])
     mult = fg_multiplier(r) if fg else None

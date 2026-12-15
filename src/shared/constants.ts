@@ -94,12 +94,8 @@ export type Preset = (typeof PRESETS)[number];
 export const FRAME_GEN_MULTIPLIERS = [2, 3, 4] as const;
 export type FrameGenMultiplier = (typeof FRAME_GEN_MULTIPLIERS)[number];
 
-/**
- * Installed RAM totals (GB) we accept. Real systems only come in combinations of standard
- * module sizes (4/8/16/24/32/48/64 GB sticks, plus soldered laptop/handheld memory), so odd
- * totals like 17 or 30 are typos or "usable memory" readings. Ascending; append if a new size ships.
- */
-export const RAM_SIZES = [4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 56, 64, 72, 80, 96, 112, 128, 160, 192, 256, 384, 512] as const;
+/** Installed RAM totals (GB) we accept, ascending. Kept to the common sizes for now. */
+export const RAM_SIZES = [8, 16, 32, 64, 128] as const;
 export type RamSize = (typeof RAM_SIZES)[number];
 
 export function isRamSize(n: unknown): n is RamSize {

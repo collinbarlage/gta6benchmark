@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Combobox } from "../components/Combobox";
 import { Notice } from "../components/Notice";
 import { Select, optionsOf } from "../components/Select";
@@ -81,15 +81,33 @@ function initialState(): FormState {
   };
 }
 
+function toCandidate(form: FormState) {
+  return {
+    ...form,
+    ram_gb: Number(form.ram_gb),
+    frame_gen_multiplier: form.frame_gen ? form.frame_gen_multiplier : null,
+    avg_fps: Number(form.avg_fps),
+    one_percent_low: Number(form.one_percent_low),
+  };
+}
+
 export function Submit() {
   const [form, setForm] = useState<FormState>(initialState);
   const [token, setToken] = useState<string | null>(null);
   const [turnstileError, setTurnstileError] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [customVersion, setCustomVersion] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ res: SubmitBenchmarkResponse; input: BenchmarkInput } | null>(null);
   const turnstile = useRef<TurnstileHandle>(null);
+
+  // Run the bot check only once the form would pass validation, not on every page load.
+  // Re-runs after a submit or token expiry, as soon as the form is complete again.
+  const formComplete = useMemo(() => validateBenchmarkInput(toCandidate(form)).ok, [form]);
+  useEffect(() => {
+    if (formComplete && !token && !turnstileError) turnstile.current?.execute();
+  }, [formComplete, token, turnstileError]);
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -113,16 +131,14 @@ export function Submit() {
     e.preventDefault();
     setErrors([]);
 
-    const candidate = {
-      ...form,
-      ram_gb: Number(form.ram_gb),
-      frame_gen_multiplier: form.frame_gen ? form.frame_gen_multiplier : null,
-      avg_fps: Number(form.avg_fps),
-      one_percent_low: Number(form.one_percent_low),
-    };
-    const parsed = validateBenchmarkInput(candidate); // same validator the server runs
+    const parsed = validateBenchmarkInput(toCandidate(form)); // same validator the server runs
     if (!parsed.ok) return setErrors(parsed.errors);
-    if (!token) return setErrors(["Please wait for the bot check to finish."]);
+    if (!token) {
+      // Clearing the error lets the effect above retry a failed check.
+      if (turnstileError) setTurnstileError(null);
+      else turnstile.current?.execute();
+      return;
+    }
 
     setBusy(true);
     try {
@@ -322,14 +338,27 @@ export function Submit() {
         )}
 
         <div className="flex flex-wrap items-center gap-4">
-          <button type="submit" className="btn-primary" disabled={busy || !token}>
+          <button type="submit" className="btn-primary" disabled={busy || verifying}>
             {busy ? "Submitting…" : "Submit benchmark"}
           </button>
-          {!token && !turnstileError && <span className="text-sm text-night-500">Verifying you're human…</span>}
+          {verifying && <span className="text-sm text-night-500">Verifying you're human…</span>}
           {DEV_MODE && <span className="text-xs text-amber-300">Dev mode: every submit creates a new row.</span>}
         </div>
         {TURNSTILE_SITE_KEY ? (
-          <Turnstile ref={turnstile} siteKey={TURNSTILE_SITE_KEY} onToken={(t) => { setToken(t); if (t) setTurnstileError(null); }} onError={setTurnstileError} />
+          <Turnstile
+            ref={turnstile}
+            siteKey={TURNSTILE_SITE_KEY}
+            onRunning={() => setVerifying(true)}
+            onToken={(t) => {
+              setToken(t);
+              setVerifying(false);
+              if (t) setTurnstileError(null);
+            }}
+            onError={(msg) => {
+              setVerifying(false);
+              setTurnstileError(msg);
+            }}
+          />
         ) : (
           <Notice tone="warn" title="Turnstile site key missing">
             Set <code>VITE_TURNSTILE_SITE_KEY</code> in your env file.
